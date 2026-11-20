@@ -1,0 +1,21 @@
+# Ask → Automate setup (only meaningful when automate.enabled; no-op otherwise).
+# Refresh jobs for individual objects are created by the gateway from
+# src/automate/job_template.json, not by this bundle.
+resources:
+  jobs:
+    nova_automate_setup:
+      name: nova-automate-setup
+      description: Create the Ask → Automate bookkeeping tables (_nova.objects, actions, test_results).
+      parameters:
+        - name: automate_catalog
+          default: ${var.automate_catalog}
+      environments:
+        - environment_key: default
+          spec:
+            client: "3"
+      tasks:
+        - task_key: setup
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/automate/setup.py
+            parameters: ["--automate-catalog", "{{job.parameters.automate_catalog}}"]

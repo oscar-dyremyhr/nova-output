@@ -1,0 +1,45 @@
+# Databricks Asset Bundle for one Nova client.
+# Terraform owns infrastructure (workspace, catalog, schemas, grants, warehouse).
+# This bundle owns what changes with the data work: ingestion, transforms,
+# metric views, row filters, golden tests and (via script) the Genie space.
+#
+#   cd bundle
+#   export DATABRICKS_HOST=$(terraform -chdir=../infra/stacks/20-databricks output -raw workspace_url)
+#   databricks bundle deploy -t dev --var catalog=<catalog> --var warehouse_id=<id>
+#   databricks bundle run -t dev nova_nightly
+#
+# `make bundle-deploy CLIENT=<client>` does the same with values read from Terraform.
+
+bundle:
+  name: nova
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this client (Terraform output catalog_name).
+  warehouse_id:
+    description: Serverless SQL warehouse id (Terraform output warehouse_id).
+  alert_email:
+    description: Who gets job failure emails (required).
+  automate_catalog:
+    description: Ask → Automate catalog (Terraform output automate_catalog), empty when the add-on is off.
+    default: ""
+  schedule_status:
+    description: PAUSED in dev, UNPAUSED in prod.
+    default: PAUSED
+
+targets:
+  dev:
+    # Resources are prefixed with "[dev <you>]" and schedules are paused.
+    mode: development
+    default: true
+
+  prod:
+    mode: production
+    variables:
+      schedule_status: UNPAUSED
+    # In CI the deploy service principal runs this; locally an admin can.
+    # run_as:
+    #   service_principal_name: <deploy SP application id>

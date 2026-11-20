@@ -1,0 +1,62 @@
+# English naming template, Microsoft Cloud Adoption Framework (CAF) style.
+# https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations
+# Example: rg-nova-oscar-sbx, dbw-nova-oscar-sbx, kv-oscar-sbx-ab12, stnovaoscarsbxab12
+# Recommended default: widely recognised, short, sorts by resource type in the portal.
+pattern: [type, product, client, env, purpose]  # parts: type | product | client | env | region | purpose
+separator: "-"            # options: "-" | "_" | "" (storage and registry names drop it anyway)
+product: nova
+unique_suffix: true       # random 4 chars on globally unique names (storage, key vault, registry)
+
+# Per-type pattern for names with tight length limits (key vault: 24 chars).
+type_patterns:
+  key_vault: [type, client, env]
+
+environment_names: { sbx: sbx, dev: dev, prd: prd }
+
+abbreviations:
+  resource_group: rg
+  log_analytics: log
+  application_insights: appi
+  key_vault: kv
+  storage_account: st
+  databricks_access_connector: dbac
+  databricks_workspace: dbw
+  databricks_managed_rg: rg
+  managed_identity: id
+  container_registry: cr
+  container_app_environment: cae
+  container_app: ca
+  action_group: ag
+  budget: budget
+  anomaly_alert: anomaly
+  entra_group: ""         # groups: <product>-<client>-<env>-<role>, e.g. nova-oscar-sbx-admins
+  entra_app: app
+  databricks_catalog: ""  # catalog: nova_oscar_sbx
+  databricks_warehouse: wh
+  databricks_storage_cred: sc
+  databricks_external_loc: el
+  databricks_cluster_policy: policy
+  databricks_budget: budget
+  databricks_sp: sp
+  databricks_oauth_app: oauth
+
+purposes:
+  gateway: gateway
+  managed: managed
+  cost: cost
+  subscription: subscription
+  deploy: deploy
+  copilot: copilot
+  claude: claude
+  chatgpt: chatgpt
+  small: small
+  lake: lake
+  landing: landing
+  catalog: catalog
+  tfstate: tfstate
+  workspace: workspace
+  automate: automate
+
+roles:
+  admins: admins
+  users: users

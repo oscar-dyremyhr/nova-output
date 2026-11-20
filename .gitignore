@@ -1,0 +1,34 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Client secrets never go in git. Commit *.tfvars only when they hold no secrets
+# (ids and names are fine). Anything secret: Key Vault or environment variables.
+*.secret.tfvars
+.env
+.env.*
+
+# Databricks bundle
+.databricks/
+bundle/.databricks/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

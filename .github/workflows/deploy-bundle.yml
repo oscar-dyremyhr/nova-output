@@ -1,0 +1,44 @@
+# Manual: deploy the Databricks bundle for one client with OIDC (no stored secrets).
+# Needs, per client, a GitHub environment named after the client folder with variables:
+#   AZURE_CLIENT_ID (Terraform output github_deploy_client_id), AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID,
+#   DATABRICKS_HOST, NOVA_CATALOG, NOVA_WAREHOUSE_ID, NOVA_ALERT_EMAIL
+name: deploy-bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      client:
+        description: Client folder under clients/ (also the GitHub environment name)
+        required: true
+      target:
+        description: Bundle target
+        default: prod
+        type: choice
+        options: [dev, prod]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.client }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: databricks/setup-cli@main
+      - name: deploy and test
+        working-directory: bundle
+        env:
+          DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+          DATABRICKS_AUTH_TYPE: azure-cli
+        run: |
+          ARGS="--var catalog=${{ vars.NOVA_CATALOG }} --var warehouse_id=${{ vars.NOVA_WAREHOUSE_ID }} --var alert_email=${{ vars.NOVA_ALERT_EMAIL }}"
+          databricks bundle validate -t ${{ inputs.target }} $ARGS
+          databricks bundle deploy   -t ${{ inputs.target }} $ARGS
+          databricks bundle run      -t ${{ inputs.target }} nova_semantic_deploy $ARGS

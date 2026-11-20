@@ -1,0 +1,17 @@
+# Genie space for this client (Path A). Deployed by scripts/genie_space.py.
+# ${catalog} is replaced at deploy time. Tables should be metric views in `semantic`.
+title: "Nova: tall og nøkkeltall"
+description: >-
+  Spør om nøkkeltall på norsk, svensk, dansk eller engelsk. Svarene kommer fra
+  definerte metric views i Unity Catalog, med de tilgangene du har.
+tables:
+  - ${catalog}.semantic.valutakurs
+instructions: |
+  Svar på samme språk som spørsmålet. Oppgi alltid periode og kilde.
+  Bruk bare målene (measures) i metric views. Finn ikke opp tall. Hvis det ikke
+  finnes et mål for spørsmålet, si det og foreslå nærmeste mål som finnes.
+  Kroner skrives med mellomrom som tusenskille og komma som desimaltegn på norsk.
+sample_questions:
+  - "Hva var snittkursen for euro i 2024?"
+  - "Hvordan har kronen utviklet seg mot svenske kroner i år?"
+  - "What does one US dollar cost in NOK today?"

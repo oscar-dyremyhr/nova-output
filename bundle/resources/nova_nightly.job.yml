@@ -1,0 +1,58 @@
+# Nightly: land raw data, build silver/gold, refresh metric views, run golden tests.
+resources:
+  jobs:
+    nova_nightly:
+      name: nova-nightly
+      description: Ingest sources to bronze, transform to silver/gold, deploy metric views, run golden tests.
+
+      schedule:
+        quartz_cron_expression: "0 0 4 * * ?" # 04:00
+        timezone_id: Europe/Oslo
+        pause_status: ${var.schedule_status}
+
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+
+      environments:
+        - environment_key: default
+          spec:
+            client: "3" # serverless environment version (verify current)
+            dependencies:
+              - pyyaml>=6
+              - requests>=2.31
+
+      tasks:
+        - task_key: ingest_norges_bank_fx
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/ingest/norges_bank_fx.py
+            parameters: ["--catalog", "{{job.parameters.catalog}}"]
+
+        - task_key: transform
+          depends_on:
+            - task_key: ingest_norges_bank_fx
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/transform/build_silver_gold.py
+            parameters: ["--catalog", "{{job.parameters.catalog}}"]
+
+        - task_key: deploy_semantic
+          depends_on:
+            - task_key: transform
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/semantic/deploy_semantic.py
+            parameters: ["--catalog", "{{job.parameters.catalog}}", "--files", "${workspace.file_path}"]
+
+        - task_key: golden_tests
+          depends_on:
+            - task_key: deploy_semantic
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/tests/run_golden_tests.py
+            parameters: ["--catalog", "{{job.parameters.catalog}}", "--files", "${workspace.file_path}"]

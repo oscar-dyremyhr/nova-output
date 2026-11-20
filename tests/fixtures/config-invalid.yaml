@@ -1,0 +1,7 @@
+# CI fixture: every line here is invalid. Must FAIL validation.
+client: { code: Oscar, environment: test, owner_email: x, alert_emails: [] }
+azure: { tenant_id: nope, subscription_id: 22222222-2222-2222-2222-222222222222 }
+databricks_workspace: { sku: standard }
+warehouse: { size: Tiny }
+gateway: { cpu: 0.5, memory: 2Gi }
+naming: { abbreviations: { key_vault: nokkelhvelvet-langt } }

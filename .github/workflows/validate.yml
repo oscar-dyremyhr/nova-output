@@ -1,0 +1,46 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.4"
+      - name: fmt
+        run: terraform fmt -check -recursive infra
+      - name: validate all stacks
+        run: make validate
+      - name: config + naming checks (no cloud)
+        run: |
+          cd infra/stacks/00-preview
+          for f in en nb automate; do
+            terraform apply -auto-approve -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-$f.yaml
+            rm -f terraform.tfstate
+          done
+          if terraform plan -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-invalid.yaml; then
+            echo "invalid config was accepted"; exit 1
+          fi
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: syntax + YAML
+        run: |
+          pip install pyyaml
+          python -m py_compile $(git ls-files '*.py')
+          python -c "import sys,yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" $(git ls-files '*.yml' '*.yaml')
+      - name: bootstrap script
+        run: bash -n bootstrap/bootstrap.sh

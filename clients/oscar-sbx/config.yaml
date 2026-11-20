@@ -118,7 +118,7 @@ entra:
     redirect_uris: []            # From Copilot Studio when you add the MCP tool with OAuth. Empty on the first apply.
     secret_rotation_months: 6    # options: 1-24
   github_deploy:
-    repository: "oscar-dyremyhr/nova-platform"  # owner/repo for GitHub Actions OIDC, empty = skip
+    repository: "oscar-dyremyhr/nova-output"  # owner/repo for GitHub Actions OIDC, empty = skip
     branch: main
 
 gateway_identity:

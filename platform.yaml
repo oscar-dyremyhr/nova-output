@@ -139,9 +139,9 @@ entra:
     redirect_uris: []            # From Copilot Studio when you add the MCP tool with OAuth. Empty on the first apply.
     secret_rotation_months: 6    # options: 1-24
   github_deploy:
-    repository: "oscar-dyremyhr/nova-platform"  # owner/repo for GitHub Actions OIDC, empty = skip
+    repository: "oscar-dyremyhr/frontstage"  # owner/repo for GitHub Actions OIDC, empty = skip
     branch: main
-    infra_apply: false           # true = the pipeline also plans/applies stacks 10/20/30: the identity then gets Contributor + RBAC Administrator
+    infra_apply: true           # true = the pipeline also plans/applies stacks 10/20/30: the identity then gets Contributor + RBAC Administrator
                                  # on the subscription, Graph app roles for groups/apps and Databricks account admin (docs/CICD.md). (verify)
 
 gateway_identity:
@@ -313,6 +313,6 @@ gateway:
 
 # ── Handover (make handover) ───────────────────────────────────────────────────
 handover:
-  product_name: "Frontstage Data Platform"  # name the client sees in the handover README, AGENTS.md and HANDOVER.md, e.g. "Acme Data Platform".
-                           # Empty = "<client folder> data platform". No vendor name is added anywhere.
-  prepared_by: ""          # who hands the repo over (your company), shown in HANDOVER.md and the commit. Empty = left out.
+  client_name: "Frontstage"          # Client's display name in README, AGENTS.md, HANDOVER.md. Blank = client.code.
+  product_name: "Frontstage Data Platform"  # What the client calls this platform; titles the repo and its docs.
+  prepared_by: ""                    # Your company, in "Prepared by …", the licence line and the commit author. Blank = left out.

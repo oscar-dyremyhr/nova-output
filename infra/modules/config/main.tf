@@ -13,7 +13,8 @@ locals {
   # two levels deep (section.key, and section.key.subkey for maps such as entra.github_deploy).
   # try() instead of conditionals: YAML sections have different object types.
   env_client = yamldecode(var.env_file == "" ? "{}" : file(var.env_file))
-  env_name   = var.env_file == "" ? "" : trimsuffix(basename(var.env_file), ".yaml")
+  # clients/<c>/env/<env>.yaml, or in a client's own repo environments/<env>/platform.yaml.
+  env_name = var.env_file == "" ? "" : (basename(var.env_file) == "platform.yaml" ? basename(dirname(var.env_file)) : trimsuffix(basename(var.env_file), ".yaml"))
   client = {
     for s in distinct(concat(keys(local.base_client), keys(local.env_client))) : s => try(
       merge(local.base_client[s], { for k, v in local.env_client[s] : k => try(merge(local.base_client[s][k], v), v) }),
@@ -67,13 +68,15 @@ locals {
   checks = [
     [can(regex("^[a-z][a-z0-9]{1,7}$", local.c.client.code)), "client.code must be 2-8 lowercase letters/digits starting with a letter"],
     [contains(["sbx", "dev", "tst", "prd"], local.c.client.environment), "client.environment: sbx | dev | tst | prd"],
-    [local.env_name == "" || try(local.env_client.client.environment, "") == local.env_name, "env/<env>.yaml must set client.environment to <env> (the file name)"],
+    [local.env_name == "" || try(local.env_client.client.environment, "") == local.env_name, "the environment file must set client.environment to <env> (its file or folder name)"],
     [try(local.env_client.client.code, null) == null, "env/<env>.yaml must not set client.code: it is shared by every environment (set it in config.yaml)"],
     [try(local.env_client.azure.tenant_id, null) == null, "env/<env>.yaml must not set azure.tenant_id: one tenant per client (set it in config.yaml)"],
     [try(local.env_client.naming, null) == null, "env/<env>.yaml must not set naming: names differ by environment only through client.environment"],
     [can(regex("^([a-z][a-z0-9]{1,9})?$", local.c.naming.product)), "naming.product: empty (left out of names) or 2-10 lowercase letters/digits starting with a letter"],
     [can(regex("@", local.c.client.owner_email)), "client.owner_email is required"],
     [length(local.c.client.alert_emails) > 0, "client.alert_emails needs at least one address"],
+    [alltrue([for k in ["client_name", "product_name", "prepared_by"] : can(regex("^[^\"`$\\\\]{0,60}$", try(local.c.handover[k], "")))]), "handover.client_name, product_name, prepared_by: plain text, at most 60 characters, no quotes, backticks, $ or backslashes"],
+    [try(local.env_client.handover, null) == null, "env/<env>.yaml must not set handover: it is shared by every environment (set it in config.yaml)"],
     [alltrue([for s in concat([local.c.client.owner_email, local.c.client.code], local.c.client.alert_emails, flatten(values(local.c.entra.group_members))) : !strcontains(s, "<")]), "replace the <placeholders> in client.* and entra.group_members"],
     [can(regex(local.guid, local.c.azure.tenant_id)), "azure.tenant_id must be a GUID"],
     [can(regex(local.guid, local.c.azure.subscription_id)), "azure.subscription_id must be a GUID"],

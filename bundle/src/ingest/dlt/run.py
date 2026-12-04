@@ -10,7 +10,7 @@ through file_sources.py. Runs as the `nova-ingest` Databricks jobs in the
 client's workspace (serverless, billed to the client) and, for the mocked demo,
 on a laptop against DuckDB (`make ingest-demo`).
 
-    python run.py --tables-file ingestion.yaml --catalog front_dev \
+    python run.py --tables-file ingestion.yaml --catalog nova_oscar_sbx \
         --warehouse-id <id> --secret-scope <scope> --landing-path /Volumes/<catalog>/ops/landing \
         [--mode load|discover|e2e] [--only 'erp_*'] [--schedule nightly]
 

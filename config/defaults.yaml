@@ -16,6 +16,12 @@ client:
   alert_emails: []         # REQUIRED, at least one. Budget, cost and job failure emails.
   extra_tags: {}           # Any extra Azure tags, e.g. { cost_center: "1234" }.
 
+# ── Handover (make handover: the client's own repo) ────────────────────────────
+handover:
+  client_name: ""          # Client's display name in README, AGENTS.md, HANDOVER.md. Blank = client.code.
+  product_name: ""         # What the client calls this platform; titles the repo and its docs. Blank = "<client_name> data platform".
+  prepared_by: ""          # Your company, in "Prepared by …", the licence line and the commit author. Blank = left out.
+
 azure:
   tenant_id: ""            # REQUIRED. Entra admin center > Overview > Tenant ID.
   subscription_id: ""      # REQUIRED. Azure portal > Subscriptions.
@@ -130,7 +136,7 @@ databricks:
                                      # that group, and Entra membership does not always reach Databricks in time.
 
 unity_catalog:
-  catalog_name: ""         # empty = from naming, e.g. front_dev
+  catalog_name: ""         # empty = from naming, e.g. nova_oscar_sbx
   isolation_mode: OPEN     # options: OPEN | ISOLATED (ISOLATED = catalog visible in this workspace only)
   schemas:                 # name -> comment. "semantic" must exist; it is the only schema consumers can read.
     bronze: Raw data as landed from sources. Not for consumers.
@@ -185,7 +191,7 @@ databricks_cost:
 ingestion:
   enabled: false           # true = create the secret scope (stack 20); the bundle job runs the tables file
   tables_file: ingestion.yaml  # file in clients/<client>/ listing sources and tables
-  secret_scope: ""         # empty = from naming (secret_scope), e.g. scope-front-ingest-dev
+  secret_scope: ""         # empty = from naming (secret_scope), e.g. scope-nova-oscar-sbx-ingest
   key_vault_backed: true   # options: true (scope reads the client's Key Vault, recommended) | false (Databricks-backed scope;
                            # secrets are then put with `databricks secrets put-secret`, not in Key Vault)
   reader_groups: [admins]  # group keys that may READ the scope (who can run the job by hand). Workspace admins can anyway.
@@ -216,7 +222,7 @@ silver:
 # See docs/AUTOMATE.md. Requires platform.type = databricks.
 automate:
   enabled: false           # true = create the workspace catalog, grants, policy, budget and audit setup
-  catalog_name: ""         # empty = from naming, e.g. front_workspace_dev
+  catalog_name: ""         # empty = from naming, e.g. nova_oscar_sbx_workspace
   team_schemas: [shared]   # schemas created up front (one per team); people get personal schemas on first use
   personal_schemas: true   # gateway creates usr_<name> schemas on demand (needs CREATE SCHEMA for allowed groups)
   allowed_groups: [admins] # group keys allowed to use write tools (admins | users | <persona key>)
@@ -282,9 +288,3 @@ gateway:
   transport: auto          # options: auto | http | http2
   registry_sku: Basic      # options: Basic | Standard | Premium
   environment: {}          # extra plain environment variables for the gateway
-
-# ── Handover (make handover) ───────────────────────────────────────────────────
-handover:
-  product_name: ""         # name the client sees in the handover README, AGENTS.md and HANDOVER.md, e.g. "Acme Data Platform".
-                           # Empty = "<client folder> data platform". No vendor name is added anywhere.
-  prepared_by: ""          # who hands the repo over (your company), shown in HANDOVER.md and the commit. Empty = left out.

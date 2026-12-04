@@ -114,7 +114,7 @@ module "entra" {
     gateway_identity_principal_id = try(azurerm_user_assigned_identity.gateway[0].principal_id, "")
   }
   github_deploy = merge(local.cfg.entra.github_deploy, {
-    # GitHub environment = client folder name, e.g. frontstage
+    # GitHub environment = client folder name, e.g. oscar-sbx
     environment = "${local.cfg.client.code}-${local.cfg.client.environment}"
   })
 }

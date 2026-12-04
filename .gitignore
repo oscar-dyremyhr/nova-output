@@ -50,3 +50,8 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+
+# A client repo from make handover (one client at the root)
+/transforms/target/
+/transforms/logs/
+/transforms/.nova/proposed/

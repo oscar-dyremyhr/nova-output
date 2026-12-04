@@ -14,7 +14,7 @@ variable "key_vault_id" {
 }
 
 variable "key_vault_uri" {
-  description = "Key Vault URI, e.g. https://kv-front-dev-ab12.vault.azure.net/ (stack 10 output key_vault_uri)."
+  description = "Key Vault URI, e.g. https://kv-oscar-sbx-ab12.vault.azure.net/ (stack 10 output key_vault_uri)."
   type        = string
 }
 

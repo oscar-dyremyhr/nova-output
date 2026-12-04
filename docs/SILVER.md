@@ -167,11 +167,12 @@ a renamed customer (history gets a second version), an older duplicate of an ord
 keeps the newest), an order for a customer that does not exist (the orphan test warns), and
 a customer with no key (the key test fails the build). CI runs it on every push.
 
-## The Frontstage sandbox
+## Oscar's sandbox
 
-`clients/frontstage` has no silver draft yet. Run `make scaffold CLIENT=frontstage` after its
-bronze is loaded (`make ingest-local CLIENT=frontstage`); it writes `clients/frontstage/transforms/`
-from the real ticketing and finance tables.
+`clients/oscar-sbx/transforms/` is drafted for the mock ERP (`include: ["mock_erp_*"]`, history
+on customers and products). It was drafted from the same mock ERP run locally (its
+`.nova/bronze_metadata.json`), not yet from the sandbox. Run `make scaffold CLIENT=oscar-sbx`
+after the next `make up`: files nobody has changed are refreshed from the real bronze.
 
 ## Not drafted
 

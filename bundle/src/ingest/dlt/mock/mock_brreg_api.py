@@ -4,7 +4,7 @@ Enhetsregisteret (data.brreg.no/enhetsregisteret/api/enheter): HAL-style JSON wi
 `fraRegistreringsdatoEnhetsregisteret` filter that the incremental load uses.
 
 Fake companies only, generated deterministically. The real API is keyless and
-public; docs/examples/ingestion-sources.yaml points the same config at it.
+public; clients/oscar-sbx/ingestion.yaml points the same config at it.
 
     python mock_brreg_api.py --port 8765    # then GET http://127.0.0.1:8765/enhetsregisteret/api/enheter
 """

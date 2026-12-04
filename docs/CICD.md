@@ -7,9 +7,13 @@ Two workflows, no stored secrets:
 | `validate.yml` | every push and PR | `terraform fmt`, `validate`, config and naming checks on fixtures, Python/YAML checks, ingestion and silver demos. No cloud. |
 | `infra.yml` (+ `_env.yml`) | PR, push to `main`, nightly, by hand | Per environment: config check and names, `terraform plan`, apply, bundle deploy and golden tests. |
 
-`infra.yml` is off until the repository variable `NOVA_CLIENT` names the client folder
-(a handover repo has exactly one client; set it there). Environments come from
-`clients/<client>/env/*.yaml` ([ENVIRONMENTS.md](ENVIRONMENTS.md)).
+`infra.yml` is off here until the repository variable `PLATFORM_CLIENT` names the client
+folder. In a client's own repo (`make handover`) the client is filled in, so it runs as soon as
+the GitHub environments exist. Environments come from `make envs`: `clients/<client>/env/*.yaml`
+here, `environments/<env>/` in a client's repo ([ENVIRONMENTS.md](ENVIRONMENTS.md)).
+
+In a client's repo the pipeline is the only way infrastructure changes: the handover has no
+bootstrap (state is set up first, here) and expects `entra.github_deploy.infra_apply: true`.
 
 ## Flow
 
@@ -61,7 +65,7 @@ the `true` column is marked **(verify)** in [VERIFY.md](VERIFY.md) until a clien
    environment if wanted). `make up CLIENT=<c> ENV=<env> STEPS=10,20` for each environment.
 2. GitHub > Settings > Environments: create `<code>-<env>` and `<code>-<env>-plan` for each
    environment with the protection above and the three variables.
-3. GitHub > Settings > Variables: repository variable `NOVA_CLIENT = <client folder>`.
+3. GitHub > Settings > Variables: repository variable `PLATFORM_CLIENT = <client folder>` (not needed in a handover repo).
 4. Open a PR: the dev and tst plans appear in the run summary. Merge: dev, tst, then prd after approval.
 
 ## Rules the pipeline keeps

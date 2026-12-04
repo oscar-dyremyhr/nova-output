@@ -1,29 +1,29 @@
 # Nova platform: one command per step. CLIENT is a folder under clients/ holding config.yaml.
 # ENV=dev|tst|prd picks clients/<client>/env/<env>.yaml when the client has environments (docs/ENVIRONMENTS.md).
-#   make handover  CLIENT=frontstage [OUT=dir]           # build a repo to hand to the client (HANDOVER.md)
+#   make handover  CLIENT=oscar-sbx [OUT=dir]           # build a repo to hand to the client (HANDOVER.md)
 #   make doctor                                        # check every tool and its version (docs/TOOLS.md)
 #   make onboard                                       # local app: new client from the template, review YAML, PR + deploy steps
-#   make preview   CLIENT=frontstage                    # check config + show all names (no cloud)
-#   make bootstrap CLIENT=frontstage                    # state storage in the client's subscription
-#   make budget    CLIENT=frontstage                    # cost alerts first (optional: stack 10 creates the same budgets)
-#   make up        CLIENT=frontstage [STEPS=10-genie] [PLAN=1] [YES=1]  # several steps in one go (below)
-#   make apply     CLIENT=frontstage STACK=10-azure
-#   make apply     CLIENT=frontstage STACK=20-databricks
-#   make bundle-deploy CLIENT=frontstage && make bundle-run CLIENT=frontstage
-#   make genie-space   CLIENT=frontstage
-#   make automate-setup CLIENT=frontstage               # optional Ask → Automate add-on
-#   make apply     CLIENT=frontstage STACK=30-gateway   # optional (Path B)
-#   make park      CLIENT=frontstage                    # remove the gateway, pause job schedules
+#   make preview   CLIENT=oscar-sbx                    # check config + show all names (no cloud)
+#   make bootstrap CLIENT=oscar-sbx                    # state storage in the client's subscription
+#   make budget    CLIENT=oscar-sbx                    # cost alerts first (optional: stack 10 creates the same budgets)
+#   make up        CLIENT=oscar-sbx [STEPS=10-genie] [PLAN=1] [YES=1]  # several steps in one go (below)
+#   make apply     CLIENT=oscar-sbx STACK=10-azure
+#   make apply     CLIENT=oscar-sbx STACK=20-databricks
+#   make bundle-deploy CLIENT=oscar-sbx && make bundle-run CLIENT=oscar-sbx
+#   make genie-space   CLIENT=oscar-sbx
+#   make automate-setup CLIENT=oscar-sbx               # optional Ask → Automate add-on
+#   make apply     CLIENT=oscar-sbx STACK=30-gateway   # optional (Path B)
+#   make park      CLIENT=oscar-sbx                    # remove the gateway, pause job schedules
 #   make ingest-demo   [LANDING=direct|adls]           # mocked dlt ingestion on your machine (no cloud)
 #   make ingest-demo-sources [LANDING=direct|adls]     # files, SFTP, SharePoint, HubSpot, Salesforce + schedules, all mocked
-#   make ingest-check    CLIENT=frontstage              # check clients/<c>/ingestion.yaml, show schedules (no cloud)
-#   make ingest-discover CLIENT=frontstage              # read the source catalogs in Databricks, load nothing
-#   make ingest-run      CLIENT=frontstage [ONLY=glob] [SCHEDULE=name]  # load now
-#   make ingest-e2e      CLIENT=frontstage [ONLY=glob]  # load the e2e tables, check bronze (also a make up step)
-#   make ingest-local    CLIENT=frontstage [ONLY=glob] [MODE=e2e]  # runs_on: local sources, read here, loaded to bronze via the SQL warehouse
-#   make ingest-dashboard CLIENT=frontstage             # local Streamlit view of runs + bronze (ingestion.dashboard: true)
-#   make scaffold  CLIENT=frontstage [ONLY=glob] [DRY=1] [RESET=glob]  # draft silver (dbt) from bronze into clients/<c>/transforms
-#   make silver    CLIENT=frontstage                    # run the client's dbt project (nova-silver job; also a make up step)
+#   make ingest-check    CLIENT=oscar-sbx              # check clients/<c>/ingestion.yaml, show schedules (no cloud)
+#   make ingest-discover CLIENT=oscar-sbx              # read the source catalogs in Databricks, load nothing
+#   make ingest-run      CLIENT=oscar-sbx [ONLY=glob] [SCHEDULE=name]  # load now
+#   make ingest-e2e      CLIENT=oscar-sbx [ONLY=glob]  # load the e2e tables, check bronze (also a make up step)
+#   make ingest-local    CLIENT=oscar-sbx [ONLY=glob] [MODE=e2e]  # runs_on: local sources, read here, loaded to bronze via the SQL warehouse
+#   make ingest-dashboard CLIENT=oscar-sbx             # local Streamlit view of runs + bronze (ingestion.dashboard: true)
+#   make scaffold  CLIENT=oscar-sbx [ONLY=glob] [DRY=1] [RESET=glob]  # draft silver (dbt) from bronze into clients/<c>/transforms
+#   make silver    CLIENT=oscar-sbx                    # run the client's dbt project (nova-silver job; also a make up step)
 #   make scaffold-demo                                 # mocked: ingest demo -> scaffold -> dbt build on DuckDB (no cloud)
 
 CLIENT ?= frontstage
@@ -33,17 +33,30 @@ STACKS := 10-azure 20-databricks 30-gateway
 # Bundle target: dev = personal development mode; tst/prd environments deploy in production mode.
 TARGET ?= $(if $(filter tst prd,$(ENV)),prod,dev)
 TF      = terraform -chdir=infra/stacks/$(STACK)
-CDIR    = $(CURDIR)/clients/$(CLIENT)
-CONFIG  = $(CDIR)/config.yaml
-# Environments (docs/ENVIRONMENTS.md): clients/<c>/env/<env>.yaml is merged over config.yaml,
-# and each environment keeps its own Terraform state settings in clients/<c>/state/<env>/.
-# A client without env/ works as before (one environment, state files next to config.yaml).
+# Two layouts (docs/ENVIRONMENTS.md):
+# - here, many clients: clients/<c>/config.yaml, overlays clients/<c>/env/<env>.yaml, state
+#   settings in clients/<c>/state/<env>/ (a client without env/ keeps them next to config.yaml);
+# - a client's own repo (make handover), one client at the root: platform.yaml, and per
+#   environment environments/<env>/ with platform.yaml (overlay), backend.hcl, state.tfvars.json.
+ifneq ($(wildcard $(CURDIR)/platform.yaml),)
+LAYOUT   = single
+CDIR     = $(CURDIR)
+CONFIG   = $(CDIR)/platform.yaml
+ENV_FILE = $(if $(ENV),$(CDIR)/environments/$(ENV)/platform.yaml)
+SDIR     = $(CDIR)/environments/$(ENV)
+ENV_LIST = $(patsubst $(CDIR)/environments/%/platform.yaml,%,$(wildcard $(CDIR)/environments/*/platform.yaml))
+else
+LAYOUT   = clients
+CDIR     = $(CURDIR)/clients/$(CLIENT)
+CONFIG   = $(CDIR)/config.yaml
 ENV_FILE = $(if $(ENV),$(CDIR)/env/$(ENV).yaml)
 SDIR     = $(if $(ENV),$(CDIR)/state/$(ENV),$(CDIR))
+ENV_LIST = $(patsubst $(CDIR)/env/%.yaml,%,$(wildcard $(CDIR)/env/*.yaml))
+endif
 CFG_VARS = -var=config_file=$(CONFIG) $(if $(ENV),-var=env_file=$(ENV_FILE))
 VARS    = $(CFG_VARS) $(if $(filter-out 10-azure,$(STACK)),-var-file=$(SDIR)/state.tfvars.json)
 # Targets that work on the whole client folder, so need no ENV=.
-NO_ENV_GOALS = handover ingest-check
+NO_ENV_GOALS = handover ingest-check envs
 # Settings read by make itself: the env file first, so its value wins (head -1).
 CFG_CAT  = cat $(ENV_FILE) $(CONFIG) 2>/dev/null
 
@@ -75,7 +88,7 @@ DRY        ?=
 RESET      ?=
 DASHBOARD   = $(shell $(CFG_CAT) | sed -nE '/^ingestion:/,/^[^[:space:]\#]/s/^[[:space:]]+dashboard:[[:space:]]*(true|false).*/\1/p' | head -1)
 
-.PHONY: help doctor onboard handover check-client preview bootstrap init plan apply budget output park destroy fmt validate bundle-deploy bundle-run automate-setup genie-space ingest-sync ingest-check ingest-demo ingest-demo-sources ingest-discover ingest-run ingest-e2e ingest-local ingest-dashboard ingest-dashboard-demo silver-sync scaffold scaffold-demo silver up
+.PHONY: help doctor onboard handover check-client envs cfg-vars preview bootstrap init plan apply budget output park destroy fmt validate bundle-deploy bundle-run automate-setup genie-space ingest-sync ingest-check ingest-demo ingest-demo-sources ingest-discover ingest-run ingest-e2e ingest-local ingest-dashboard ingest-dashboard-demo silver-sync scaffold scaffold-demo silver up
 
 help:
 	@awk '/^[^#]/{exit} {print}' Makefile
@@ -98,14 +111,22 @@ handover: check-client
 check-client:
 	@test -n "$(CLIENT)" || (echo "Set CLIENT=<folder under clients/>"; exit 1)
 	@test -f "$(CONFIG)" || (echo "Missing $(CONFIG). Copy clients/_template first."; exit 1)
-	@if [ -n "$(ENV)" ]; then test -f "$(ENV_FILE)" || { echo "Missing $(ENV_FILE). Environments: $$(ls $(CDIR)/env 2>/dev/null | sed 's/.yaml//' | tr '\n' ' ')"; exit 1; }; \
-	elif [ -d "$(CDIR)/env" ] && [ -n "$(filter-out $(NO_ENV_GOALS),$(or $(MAKECMDGOALS),help))" ]; then echo "$(CLIENT) has several environments: add ENV=<$$(ls $(CDIR)/env | sed 's/.yaml//' | paste -sd'|' -)>"; exit 1; fi
+	@if [ -n "$(ENV)" ]; then test -f "$(ENV_FILE)" || { echo "Missing $(ENV_FILE). Environments: $(ENV_LIST)"; exit 1; }; \
+	elif [ -n "$(ENV_LIST)" ] && [ -n "$(filter-out $(NO_ENV_GOALS),$(or $(MAKECMDGOALS),help))" ]; then echo "$(CLIENT) has several environments: add ENV=<$(subst $() ,|,$(strip $(ENV_LIST)))>"; exit 1; fi
+
+# For the pipeline (.github/workflows): the client's environments, and the Terraform -var flags.
+envs: check-client
+	@echo $(ENV_LIST)
+
+cfg-vars: check-client
+	@echo $(CFG_VARS)
 
 preview: check-client
 	@terraform -chdir=infra/stacks/00-preview init -input=false >/dev/null
 	@terraform -chdir=infra/stacks/00-preview apply -input=false -auto-approve $(CFG_VARS) | sed -n '/^Outputs:/,$$p'
 
 bootstrap: check-client
+	@test -x bootstrap/bootstrap.sh || { echo "State storage is already set up for every environment (environments/<env>/backend.hcl). Infrastructure changes go through the pipeline: docs/CICD.md."; exit 1; }
 	./bootstrap/bootstrap.sh $(CLIENT) $(ENV)
 
 init: check-client

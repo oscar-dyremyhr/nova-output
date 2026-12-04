@@ -19,6 +19,21 @@ clients/<client>/
 A client without `env/` keeps working as before: one environment, set by `client.environment`
 in `config.yaml`, state files next to it, no `ENV=`.
 
+## In the client's own repo
+
+`make handover` lays the same files out for one client, and the Makefile and workflows
+detect it (a `platform.yaml` at the root):
+
+| Here | Client's repo |
+|---|---|
+| `clients/<c>/config.yaml` | `platform.yaml` |
+| `clients/<c>/env/<env>.yaml` | `environments/<env>/platform.yaml` |
+| `clients/<c>/state/<env>/backend.hcl`, `state.tfvars.json` | `environments/<env>/backend.hcl`, `state.tfvars.json` |
+| `clients/<c>/ingestion.yaml`, `transforms/` | `ingestion.yaml`, `transforms/` |
+| `make plan CLIENT=<c> ENV=dev` | `make plan ENV=dev` |
+
+A client without `env/` gets one folder, `environments/<client.environment>/`.
+
 ## How the files are merged
 
 `config/defaults.yaml` < naming template < `config.yaml` < `env/<env>.yaml`.

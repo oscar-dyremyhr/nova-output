@@ -73,7 +73,7 @@ CI runs both demos in both landing modes plus a real Postgres test on every push
 
 `clients/<client>/ingestion.yaml` (name set by `ingestion.tables_file`). Commented
 template: `clients/_template/ingestion.yaml`. Real example with two public sources:
-`docs/examples/ingestion-sources.yaml`.
+`clients/oscar-sbx/ingestion.yaml`.
 
 ```yaml
 version: 1
@@ -341,9 +341,9 @@ e2e:
 `make ingest-e2e CLIENT=<client>` loads those tables (`nova-ingest` with `mode=e2e`),
 then checks every one in bronze: it has rows and every metadata column. Any miss fails
 the job. It is also the `ingest` step of `make up` (after `run`, before `genie`), and is
-skipped when the client has no ingestion.yaml. A client whose sources the
-Databricks job can reach goes from nothing to checked bronze tables with one `make up`.
-(Frontstage's Postgres runs on a Mac, so it uses `make ingest-local ... MODE=e2e` instead.)
+skipped when the client has no ingestion.yaml. `oscar-sbx` runs its mock ERP this way,
+through the landing zone, so `make up CLIENT=oscar-sbx` goes from nothing to checked
+bronze tables in one command.
 
 ## Dashboard (local, optional)
 
@@ -362,7 +362,7 @@ make ingest-dashboard CLIENT=<client>      # over the client's Databricks, with 
 ```
 
 `make ingest-dashboard` only runs when `ingestion.dashboard: true` is set in the client's
-config.yaml (default `false`; `frontstage` has it on). The dashboard:
+config.yaml (default `false`; `oscar-sbx` has it on). The dashboard:
 
 - runs on your machine (localhost) and is hosted nowhere;
 - only reads `ops.ingest_runs` and the bronze tables, through the client's SQL warehouse, which auto-stops and is billed to the client;
@@ -448,8 +448,8 @@ changed.
 
 The mock ERP has a version 2 (`seed_options: { version: 2 }`) that adds `customer.segment`,
 `product.supplier` and `sales_order.discount`. The demo upgrades to it between loads:
-customer and sales_order evolve, and product, which is frozen, stops. `docs/examples/ingestion-sources.yaml`
-uses version 2.
+customer and sales_order evolve, and product, which is frozen, stops. `oscar-sbx` runs
+version 2, so its next run adds the three columns to bronze.
 
 ## English columns, and mock vs real data
 
@@ -463,7 +463,7 @@ Fake data must never be mistaken for real data. A source with `mock: true` gets 
 marks: its tables start with `mock_`, every row has `_is_mock = true`, and the Unity
 Catalog table carries the tag `nova_data=mock` and a comment starting "MOCK DATA". The
 checker refuses a mock table without the prefix. Real public sources are tagged
-`nova_data=public` in `docs/examples/ingestion-sources.yaml`, so a query on
+`nova_data=public` in `clients/oscar-sbx/ingestion.yaml`, so a query on
 `system.information_schema.table_tags` tells them apart.
 
 ## Columns from the system catalog

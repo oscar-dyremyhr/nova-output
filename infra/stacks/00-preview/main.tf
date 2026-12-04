@@ -1,7 +1,7 @@
 # Stack 00-preview: shows every resource name and checks the client's config.yaml
 # WITHOUT touching Azure. No cloud credentials needed, local state only.
 #
-#   make preview CLIENT=frontstage
+#   make preview CLIENT=oscar-sbx
 #
 # Globally unique names show "xxxx" where the random suffix will go.
 

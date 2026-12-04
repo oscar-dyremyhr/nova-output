@@ -12,7 +12,7 @@ find and update this file.
  ─▶ optional: 14 ChatGPT · 15 gateway + Copilot/Teams · 16 CI
 ```
 
-**Shortcut once you know the steps:** `make up CLIENT=frontstage` runs steps 7, 9, 10 and 11
+**Shortcut once you know the steps:** `make up CLIENT=oscar-sbx` runs steps 7, 9, 10 and 11
 in order and stops at the first failure. See [Run several steps in one command](#run-several-steps-in-one-command).
 Or do steps 3 to 11 from a local app with a form, a PR and a live log: `make onboard` ([ONBOARD_APP.md](ONBOARD_APP.md)).
 
@@ -46,8 +46,8 @@ make doctor                                           # checks every tool and it
 ## 3. Fill in the client config — Nova, with the client's answers
 
 ```bash
-cp -r clients/_template clients/frontstage    # already done for Frontstage
-$EDITOR clients/frontstage/config.yaml
+cp -r clients/_template clients/oscar-sbx    # already done for Oscar
+$EDITOR clients/oscar-sbx/config.yaml
 ```
 
 Fill in every `<placeholder>`: tenant id, subscription id, emails, your own user in
@@ -67,7 +67,7 @@ sensible sandbox default and lists its allowed options.
 ## 4. Preview names and check the config — Nova (no cloud access)
 
 ```bash
-make preview CLIENT=frontstage
+make preview CLIENT=oscar-sbx
 ```
 
 Shows every resource and group name and a summary of key settings. Any invalid value
@@ -78,17 +78,17 @@ until you like what you see.
 
 ```bash
 az login --tenant <tenant-id>
-make bootstrap CLIENT=frontstage
+make bootstrap CLIENT=oscar-sbx
 ```
 
 This registers the Azure resource providers, creates the Terraform state resource group
-and storage account in the client's subscription, and writes `clients/frontstage/backend.hcl`
+and storage account in the client's subscription, and writes `clients/oscar-sbx/backend.hcl`
 and `state.tfvars.json`. Commit those two files (they hold names, not secrets).
 
 ## 6. Cost alerts first — Nova
 
 ```bash
-make budget CLIENT=frontstage
+make budget CLIENT=oscar-sbx
 ```
 
 Creates only the resource group, the email action group, the budgets and the anomaly
@@ -100,7 +100,7 @@ on the budget. See [Troubleshooting](#troubleshooting).
 ## 7. Stack 10: Azure resources and Entra ID — Nova
 
 ```bash
-make apply CLIENT=frontstage STACK=10-azure
+make apply CLIENT=oscar-sbx STACK=10-azure
 ```
 
 Review the plan, then confirm. Takes 5-10 minutes. Creates the Databricks workspace,
@@ -112,7 +112,7 @@ apply again, and click **Grant admin consent** on both apps in Entra > App regis
 
 ## 8. Activate the Databricks account — Client (Global Admin)
 
-1. Open the workspace once: `make output CLIENT=frontstage STACK=10-azure` shows `databricks_workspace_url`. Sign in. This makes you workspace admin.
+1. Open the workspace once: `make output CLIENT=oscar-sbx STACK=10-azure` shows `databricks_workspace_url`. Sign in. This makes you workspace admin.
 2. Go to https://accounts.azuredatabricks.net and sign in with the same Global Admin account. The first Global Admin to sign in becomes **account admin**.
 3. Copy the **Account ID** (user menu, top right) into `databricks.account_id` in `config.yaml`.
 4. In the account console, check:
@@ -123,7 +123,7 @@ apply again, and click **Grant admin consent** on both apps in Entra > App regis
 ## 9. Stack 20: Databricks — Nova (account admin + workspace admin)
 
 ```bash
-make apply CLIENT=frontstage STACK=20-databricks
+make apply CLIENT=oscar-sbx STACK=20-databricks
 ```
 
 Creates account groups linked to the Entra groups, service principals for the gateway
@@ -138,8 +138,8 @@ Outputs you will need: `workspace_url`, `catalog_name`, `warehouse_id`,
 ## 10. Data, metric views and tests — Nova
 
 ```bash
-make bundle-deploy CLIENT=frontstage     # TARGET=dev by default (schedules paused)
-make bundle-run    CLIENT=frontstage     # ingest -> silver/gold -> metric views -> golden tests
+make bundle-deploy CLIENT=oscar-sbx     # TARGET=dev by default (schedules paused)
+make bundle-run    CLIENT=oscar-sbx     # ingest -> silver/gold -> metric views -> golden tests
 ```
 
 The example loads Norges Bank exchange rates, builds `gold.fx_daily`, deploys the
@@ -152,7 +152,7 @@ For production schedules: `make bundle-deploy CLIENT=… TARGET=prod`.
 ## 11. Genie space — Nova
 
 ```bash
-make genie-space CLIENT=frontstage
+make genie-space CLIENT=oscar-sbx
 ```
 
 Creates or updates the Genie space from `bundle/genie/space.yaml` and gives the users
@@ -200,7 +200,7 @@ The full test plan is in the Nova sandbox doc (project files: `ai-reporting/nova
 
 ### 15. Nova gateway + Copilot Studio / Teams (Path B) — Nova + Client
 
-1. `make apply CLIENT=frontstage STACK=30-gateway`. Until the Nova gateway image exists, a placeholder container answers on the `gateway_url` output, so DNS, TLS and identity can be tested.
+1. `make apply CLIENT=oscar-sbx STACK=30-gateway`. Until the Nova gateway image exists, a placeholder container answers on the `gateway_url` output, so DNS, TLS and identity can be tested.
 2. When the gateway image exists: push it to the `acr_login_server` output, set `gateway.image` and `gateway.port` in `config.yaml`, apply 30 again.
 3. Copilot Studio (https://copilotstudio.microsoft.com, same tenant): create an agent > Tools > Add tool > **Model Context Protocol** > server URL `<gateway_url>/mcp` > authentication **OAuth 2.0 (manual)** **(verify labels)**:
    - Client ID: `copilot_client_id` output of stack 10.
@@ -221,7 +221,7 @@ check, one OIDC identity per environment and no stored secrets. Setup and permis
 
 ### 17. Ask → Automate add-on — Nova
 
-Set `automate.enabled: true`, apply stacks 10 and 20, then
+Set `automate.enabled: true` (already on in `oscar-sbx`), apply stacks 10 and 20, then
 `make bundle-deploy` and `make automate-setup`. Details and safeguards: [AUTOMATE.md](AUTOMATE.md).
 
 ---
@@ -243,24 +243,22 @@ Sources behind a firewall or on-premises need network access first (docs/INGESTI
 ### 19. Hand the client their own repo — Nova
 
 ```bash
-make handover CLIENT=frontstage            # OUT=<folder> to choose where; default ../frontstage-platform
+make handover CLIENT=frontstage           # OUT=<folder> to choose where; default ../<handover.product_name as a slug>
 ```
 
-Builds a fresh git repo (one commit, no remote) with only this client's config, the
-stacks and modules, the bundle, scripts and client-facing docs, plus a `HANDOVER.md`
-(what is where, first `make plan` should show no changes, how to remove Nova's access).
-Other clients, the template and Nova's internal status notes are left out. Terraform
-state already sits in the client's subscription, so nothing moves in the cloud.
+Builds the client's own git repo (one commit, no remote), laid out for one client:
+`platform.yaml` (shared settings), `environments/<env>/` (overlay plus that environment's
+state settings), `ingestion.yaml` and `transforms/` at the root, then the stacks, modules,
+bundle, scripts, workflows and docs (docs/ENVIRONMENTS.md has the mapping). README,
+AGENTS.md, HANDOVER.md and the commit carry `handover.client_name`, `product_name` and
+`prepared_by`, not Nova.
 
-The handover carries the client's branding, not Nova's: `handover.product_name` in the
-client's `config.yaml` names the platform in the README, AGENTS.md and HANDOVER.md (empty =
-"<client> data platform"), and `handover.prepared_by` names who hands it over (empty = left
-out). With environments (`clients/<client>/env/`), HANDOVER.md lists each one, its state
-storage account or the `make bootstrap ENV=<env>` still to run, and `make plan … ENV=<env>`
-per environment. Code-level names such as the `NOVA_CLIENT` CI variable and `NOVA_SECRET_*`
-environment variables stay as they are, because the workflows and loaders read them. The
-client adds their own remote and pushes. If they deploy with GitHub Actions, set
-`entra.github_deploy.repository` to their repo and apply stacks 10 and 20.
+There is no bootstrap in the handover: run `make bootstrap` and `make up STEPS=10,20` for
+every environment here first, with `entra.github_deploy.repository` set to the client's repo
+and `infra_apply: true`. From then on the client's pipeline deploys every change (PR plans,
+dev -> tst -> prd with approval). The script warns about environments without state or
+without `infra_apply`. HANDOVER.md lists each environment, its state storage, the GitHub
+environments and variables to create, and how to remove the delivery team's access.
 
 ---
 
@@ -282,12 +280,12 @@ same make target as above, so the single commands still work as before.
 | `30` | `make apply STACK=30-gateway` (Path B) | 15 |
 
 ```bash
-make up CLIENT=frontstage                         # 10 → 20 → bundle → run → ingest → silver → genie (the default, STEPS=10-genie)
-make up CLIENT=frontstage STEPS=all               # every step, including automate and 30
-make up CLIENT=frontstage STEPS=10,20             # just the two stacks
-make up CLIENT=frontstage STEPS=bundle-genie      # a range: bundle, run, ingest, silver, genie
-make up CLIENT=frontstage PLAN=1                  # plan the stacks only; nothing changes, other steps skipped
-make up CLIENT=frontstage YES=1                   # apply each stack plan without asking
+make up CLIENT=oscar-sbx                         # 10 → 20 → bundle → run → ingest → silver → genie (the default, STEPS=10-genie)
+make up CLIENT=oscar-sbx STEPS=all               # every step, including automate and 30
+make up CLIENT=oscar-sbx STEPS=10,20             # just the two stacks
+make up CLIENT=oscar-sbx STEPS=bundle-genie      # a range: bundle, run, ingest, silver, genie
+make up CLIENT=oscar-sbx PLAN=1                  # plan the stacks only; nothing changes, other steps skipped
+make up CLIENT=oscar-sbx YES=1                   # apply each stack plan without asking
 ```
 
 - Steps always run in the order of the table, whatever order you type them. Separate them
@@ -295,7 +293,7 @@ make up CLIENT=frontstage YES=1                   # apply each stack plan withou
 - For each stack it shows the plan and asks `Apply this plan to …? [y/N]`. Anything but `y`
   stops the run. Without a terminal (CI, a pipe) it stops instead of applying, unless `YES=1`.
 - When a step fails it prints what is done and the command that picks up where it stopped,
-  for example `make up CLIENT=frontstage STEPS=run,ingest,silver,genie`.
+  for example `make up CLIENT=oscar-sbx STEPS=run,ingest,silver,genie`.
 - **First deploy:** step 8 (activate the Databricks account, copy the account id into
   `config.yaml`) is done by hand between 10 and 20. Run `make up CLIENT=… STEPS=10`, do step 8,
   then `make up CLIENT=… STEPS=20-genie`. Later runs can go straight through.

@@ -74,7 +74,7 @@ jobs:
           make init CLIENT=$CLIENT ENV=$ENV STACK=10-azure >/dev/null
           set +e
           terraform -chdir=infra/stacks/10-azure plan -input=false -detailed-exitcode \
-            -var=config_file=$PWD/clients/$CLIENT/config.yaml ${ENV:+-var=env_file=$PWD/clients/$CLIENT/env/$ENV.yaml} \
+            $(make -s cfg-vars CLIENT=$CLIENT ENV=$ENV) \
             -out=10-azure.tfplan > plan.txt 2>&1
           rc=$?; set -e
           cat plan.txt

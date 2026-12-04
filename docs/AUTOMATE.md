@@ -65,7 +65,7 @@ the question used):
 
 ```json
 {
-  "metric_sql": "SELECT MEASURE(snittkurs) FROM front_dev.semantic.valutakurs WHERE valuta='EUR' AND aar=2025",
+  "metric_sql": "SELECT MEASURE(snittkurs) FROM nova_oscar_sbx.semantic.valutakurs WHERE valuta='EUR' AND aar=2025",
   "object_sql": "SELECT AVG(nok_per_unit) FROM {object} WHERE currency='EUR' AND year(rate_date)=2025",
   "tolerance": 0.0001
 }

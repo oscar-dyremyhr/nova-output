@@ -10,7 +10,7 @@ Each run writes the files for the `days` days up to `today`. A file for a given 
 always has the same content and modification time, so an incremental load reads only
 the days it has not seen: the next day's run picks up one new orders file.
 
-Used by `seed: mock_shop` on a filesystem source (docs/examples/ingestion-sources.yaml) and
+Used by `seed: mock_shop` on a filesystem source (clients/oscar-sbx/ingestion.yaml) and
 by mock/demo_sources.py.
 """
 

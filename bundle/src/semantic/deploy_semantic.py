@@ -39,13 +39,13 @@ def main() -> None:
     parser.add_argument(
         "--group-prefix",
         default=None,
-        help="Entra/Databricks group prefix, e.g. front-dev. Default: derived from the catalog name.",
+        help="Entra/Databricks group prefix, e.g. nova-oscar-sbx. Default: derived from the catalog name.",
     )
     parser.add_argument("--files", default=None, help="Bundle files root (${workspace.file_path}).")
     args = parser.parse_args()
     HERE = script_dir(args.files, "semantic")
 
-    # front_dev -> front-dev (matches Terraform naming)
+    # nova_oscar_sbx -> nova-oscar-sbx (matches Terraform naming)
     group_prefix = args.group_prefix or args.catalog.replace("_", "-")
     values = {"catalog": args.catalog, "group_prefix": group_prefix}
     spark = SparkSession.builder.getOrCreate()

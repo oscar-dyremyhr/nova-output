@@ -41,6 +41,9 @@ jobs:
           if terraform plan -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-invalid.yaml; then
             echo "invalid config was accepted"; exit 1
           fi
+      - name: this repo's own client settings, every environment (client repos only; no cloud)
+        if: hashFiles('platform.yaml') != ''
+        run: for e in $(make -s envs); do echo "== $e"; make -s preview ENV=$e >/dev/null; done
 
   python:
     runs-on: ubuntu-latest
@@ -55,10 +58,21 @@ jobs:
           python -m py_compile $(git ls-files '*.py')
           python -c "import sys,yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" $(git ls-files '*.yml' '*.yaml')
       - name: bootstrap script
+        if: hashFiles('bootstrap/bootstrap.sh') != ''
         run: bash -n bootstrap/bootstrap.sh
+      - name: handover repo (one-client layout; make finds its settings and environments)
+        if: hashFiles('scripts/handover.sh') != ''
+        run: |
+          git config --global user.email ci@localhost && git config --global user.name ci
+          bash scripts/handover.sh frontstage "$RUNNER_TEMP/ho"
+          cd "$RUNNER_TEMP/ho"
+          test -f platform.yaml && test ! -d clients && test ! -d bootstrap
+          [ "$(make -s envs)" = "dev prd tst" ]
+          make -s cfg-vars ENV=tst | grep -q 'environments/tst/platform.yaml'
       - name: make up (step chaining)
         run: bash -n scripts/up.sh && bash tests/up_test.sh
       - name: onboarding app (template form, YAML, steps, PR branch; headless, no cloud)
+        if: hashFiles('ui/onboard/requirements.txt') != ''
         run: pip install -r ui/onboard/requirements.txt && python tests/onboard_test.py
 
   ingestion:
@@ -78,7 +92,7 @@ jobs:
       - name: install
         run: pip install -r bundle/src/ingest/dlt/requirements-local.txt
       - name: check every client's ingestion.yaml
-        run: for f in clients/*/ingestion.yaml; do python bundle/src/ingest/dlt/ingest_config.py "$f"; done
+        run: for f in clients/*/ingestion.yaml ingestion.yaml; do [ -f "$f" ] || continue; python bundle/src/ingest/dlt/ingest_config.py "$f"; done
       - name: mocked demo, direct load (SQLite ERP + mock public API -> DuckDB)
         run: python bundle/src/ingest/dlt/mock/demo.py --landing direct
       - name: mocked demo, via the landing zone (Parquet files, then the Auto Loader stand-in)

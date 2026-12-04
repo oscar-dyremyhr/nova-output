@@ -243,14 +243,22 @@ Sources behind a firewall or on-premises need network access first (docs/INGESTI
 ### 19. Hand the client their own repo — Nova
 
 ```bash
-make handover CLIENT=frontstage            # OUT=<folder> to choose where; default ../frontstage-nova-platform
+make handover CLIENT=frontstage            # OUT=<folder> to choose where; default ../frontstage-platform
 ```
 
 Builds a fresh git repo (one commit, no remote) with only this client's config, the
 stacks and modules, the bundle, scripts and client-facing docs, plus a `HANDOVER.md`
 (what is where, first `make plan` should show no changes, how to remove Nova's access).
 Other clients, the template and Nova's internal status notes are left out. Terraform
-state already sits in the client's subscription, so nothing moves in the cloud. The
+state already sits in the client's subscription, so nothing moves in the cloud.
+
+The handover carries the client's branding, not Nova's: `handover.product_name` in the
+client's `config.yaml` names the platform in the README, AGENTS.md and HANDOVER.md (empty =
+"<client> data platform"), and `handover.prepared_by` names who hands it over (empty = left
+out). With environments (`clients/<client>/env/`), HANDOVER.md lists each one, its state
+storage account or the `make bootstrap ENV=<env>` still to run, and `make plan … ENV=<env>`
+per environment. Code-level names such as the `NOVA_CLIENT` CI variable and `NOVA_SECRET_*`
+environment variables stay as they are, because the workflows and loaders read them. The
 client adds their own remote and pushes. If they deploy with GitHub Actions, set
 `entra.github_deploy.repository` to their repo and apply stacks 10 and 20.
 

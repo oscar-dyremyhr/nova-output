@@ -282,3 +282,9 @@ gateway:
   transport: auto          # options: auto | http | http2
   registry_sku: Basic      # options: Basic | Standard | Premium
   environment: {}          # extra plain environment variables for the gateway
+
+# ── Handover (make handover) ───────────────────────────────────────────────────
+handover:
+  product_name: ""         # name the client sees in the handover README, AGENTS.md and HANDOVER.md, e.g. "Acme Data Platform".
+                           # Empty = "<client folder> data platform". No vendor name is added anywhere.
+  prepared_by: ""          # who hands the repo over (your company), shown in HANDOVER.md and the commit. Empty = left out.

@@ -1,0 +1,6 @@
+# CI fixture: an overlay breaking every env rule (name != environment, shared keys set). Must FAIL.
+client:
+  environment: tst
+  code: other
+naming:
+  product: x

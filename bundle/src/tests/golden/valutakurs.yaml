@@ -1,0 +1,34 @@
+# Golden questions for semantic.valutakurs.
+# Each test runs the metric view query and an independent reference query on gold,
+# and passes when they agree within the tolerance. When finance has confirmed an
+# exact answer, add `expected:` and the test checks that too.
+#
+# The same `question` list is used to test Genie and the Nova gateway (later):
+# the answer from those must match the metric view result.
+tests:
+  - id: fx-eur-avg-2024
+    question_nb: "Hva var snittkursen for euro i 2024?"
+    question_en: "What was the average EUR rate in 2024?"
+    metric_sql: >
+      SELECT MEASURE(snittkurs) AS value
+      FROM ${catalog}.semantic.valutakurs
+      WHERE valuta = 'EUR' AND aar = 2024
+    reference_sql: >
+      SELECT AVG(nok_per_unit) AS value
+      FROM ${catalog}.gold.fx_daily
+      WHERE currency = 'EUR' AND YEAR(rate_date) = 2024
+    tolerance: 0.0001
+
+  - id: fx-sek-latest
+    question_nb: "Hva koster en svensk krone nå?"
+    question_en: "What does one Swedish krona cost now?"
+    metric_sql: >
+      SELECT MEASURE(siste_kurs) AS value
+      FROM ${catalog}.semantic.valutakurs
+      WHERE valuta = 'SEK'
+    reference_sql: >
+      SELECT nok_per_unit AS value
+      FROM ${catalog}.gold.fx_daily
+      WHERE currency = 'SEK'
+      ORDER BY rate_date DESC LIMIT 1
+    tolerance: 0.0001

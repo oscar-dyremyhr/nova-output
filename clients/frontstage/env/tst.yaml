@@ -1,0 +1,10 @@
+# tst: merged over ../config.yaml (two levels deep: section.key, and section.key.subkey).
+# Only what differs per environment goes here. Not allowed: client.code, azure.tenant_id, naming.
+# Use it: make preview CLIENT=frontstage ENV=tst   (docs/ENVIRONMENTS.md)
+
+client:
+  environment: tst
+# Same subscription as config.yaml for now; give each environment its own when Frontstage gets them.
+# Same shape as prd at the cheap sizes: proves the deploy before prd does.
+log_analytics:
+  retention_days: 30

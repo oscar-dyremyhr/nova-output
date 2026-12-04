@@ -1,0 +1,28 @@
+{
+  "_comment": "Template the Nova gateway uses for schedule_refresh (Jobs API 2.2). Placeholders in <>. run_as = the user (automate.run_as=user) so the job has exactly their grants. (verify serverless + run_as user + tags)",
+  "name": "nova-automate <object name>",
+  "tags": { "nova_automate": "true", "nova_object_id": "<object_id>", "nova_owner": "<user>" },
+  "run_as": { "user_name": "<user principal name>" },
+  "schedule": { "quartz_cron_expression": "<automate.default_schedule or user choice>", "timezone_id": "Europe/Oslo", "pause_status": "UNPAUSED" },
+  "timeout_seconds": "<automate.job_timeout_seconds>",
+  "max_concurrent_runs": 1,
+  "email_notifications": { "on_failure": ["<user>", "<client.alert_emails>"] },
+  "environments": [{ "environment_key": "default", "spec": { "client": "3" } }],
+  "tasks": [{
+    "task_key": "build_test_publish",
+    "environment_key": "default",
+    "spark_python_task": {
+      "python_file": "<bundle workspace path>/files/src/automate/refresh.py",
+      "parameters": [
+        "--automate-catalog", "<automate catalog>",
+        "--source-catalog", "<catalog>",
+        "--source-schemas", "<automate.source_schemas joined by ,>",
+        "--object-id", "<object_id>",
+        "--min-rows", "<automate.tests.min_rows>",
+        "--max-null-fraction", "<automate.tests.max_null_fraction>",
+        "--reconcile-tolerance", "<automate.tests.reconcile_tolerance>",
+        "--freshness-hours", "<automate.tests.freshness_hours>"
+      ]
+    }
+  }]
+}

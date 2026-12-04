@@ -1,0 +1,48 @@
+# Unity Catalog metric view: semantic.valutakurs
+# One file = one metric view. The file name is the view name.
+# ${catalog} is replaced at deploy time. Everything else is the metric view YAML
+# exactly as Databricks reads it. (verify v1.1 field names: display_name, synonyms, format)
+#
+# Business owner: <name, role>   Reviewed: <date>
+version: 1.1
+comment: >-
+  NOK exchange rates from Norges Bank. Use for questions about the krone against
+  EUR, SEK, DKK and USD. Rates are NOK per 1 unit of the foreign currency.
+source: ${catalog}.gold.fx_daily
+
+dimensions:
+  - name: dato
+    display_name: Dato
+    expr: rate_date
+    comment: Business day the rate applies to.
+    synonyms: [date, dag, kursdato]
+  - name: maaned
+    display_name: Måned
+    expr: DATE_TRUNC('MONTH', rate_date)
+    synonyms: [month, måned, månad]
+  - name: aar
+    display_name: År
+    expr: YEAR(rate_date)
+    synonyms: [year, år, kalenderår]
+  - name: valuta
+    display_name: Valuta
+    expr: currency
+    comment: ISO code, e.g. EUR, SEK, DKK, USD.
+    synonyms: [currency, valutakode, myntenhet]
+
+measures:
+  - name: snittkurs
+    display_name: Snittkurs
+    expr: AVG(nok_per_unit)
+    comment: Average NOK per unit over the selected period.
+    synonyms: [average rate, gjennomsnittskurs, snittkurs, average exchange rate, genomsnittskurs]
+  - name: siste_kurs
+    display_name: Siste kurs
+    expr: MAX_BY(nok_per_unit, rate_date)
+    comment: Rate on the last business day in the selected period.
+    synonyms: [latest rate, sluttkurs, dagens kurs, closing rate]
+  - name: antall_dager
+    display_name: Antall kursdager
+    expr: COUNT(DISTINCT rate_date)
+    comment: Number of business days with a published rate.
+    synonyms: [number of days, trading days]

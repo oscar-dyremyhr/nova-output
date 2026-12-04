@@ -1,0 +1,80 @@
+# Frontstage AS: sources for Nova (see docs/INGESTION.md).
+#
+#   ticketing  Frontstage's ticketing platform (Postgres, schema ticketing): venues, events,
+#              price zones, customers, orders, tickets and gate scans.
+#   finance    Finance's monthly revenue budget per venue (same server, schema finance).
+#
+# The database runs in Docker on Oscar's machine (source_system/compose.yaml, 127.0.0.1:5434),
+# like a client database behind a firewall. runs_on: local means the Databricks jobs skip
+# these sources; the local runner reads them on this machine and writes bronze through the
+# client's SQL warehouse:
+#
+#   set -a; . ~/nova-data/frontstage-postgres.env; set +a      # NOVA_SECRET_FRONTSTAGE_POSTGRES_PASSWORD
+#   make ingest-local CLIENT=frontstage MODE=e2e
+#
+# Hosting the Postgres somewhere the Databricks job can reach instead (public host or VNet)?
+# Set host/port below, delete the two `runs_on: local` lines, and put the password in the
+# client's Key Vault as frontstage-postgres-password. Then the nightly job loads it.
+#
+# Personal data: customer names and emails stay in the source (columns.exclude below);
+# bronze keeps the customer id, city, country, birth year and marketing consent.
+version: 1
+
+defaults:
+  target_schema: bronze
+  load: full
+  landing: direct
+
+metadata:
+  prefix: "_"
+  case: snake
+  columns: [loaded_at, batch_id, source_system, source_object]
+
+e2e:
+  only: "ticketing_*,finance_*"
+
+sources:
+  ticketing:
+    type: sql
+    dialect: postgres
+    host: 127.0.0.1                # Docker on Oscar's machine (source_system/compose.yaml)
+    port: 5434
+    database: frontstage
+    username: frontstage
+    password_secret: frontstage-postgres-password   # local runner: NOVA_SECRET_FRONTSTAGE_POSTGRES_PASSWORD
+    default_schema: ticketing
+    runs_on: local
+    description: Frontstage ticketing platform (events, orders, tickets, gate scans).
+    tags: { origin: frontstage-ticketing }
+
+  finance:
+    type: sql
+    dialect: postgres
+    host: 127.0.0.1
+    port: 5434
+    database: frontstage
+    username: frontstage
+    password_secret: frontstage-postgres-password
+    default_schema: finance
+    runs_on: local
+    description: Frontstage finance (monthly revenue budget per venue).
+    tags: { origin: frontstage-finance }
+
+tables:
+  # Reference data: small, reloaded in full each run.
+  - { source: ticketing, table: venue }
+  - { source: ticketing, table: event, load: incremental, cursor: updated_at }
+  - { source: ticketing, table: price_zone }
+  - source: ticketing
+    table: customer
+    load: incremental
+    cursor: updated_at
+    columns:
+      exclude: [first_name, last_name, email]
+
+  # Sales: incremental on the last-changed time, so refunds update the order in bronze.
+  - { source: ticketing, table: ticket_order, load: incremental, cursor: updated_at }
+  - { source: ticketing, table: ticket, load: incremental, cursor: updated_at }
+  - { source: ticketing, table: scan, load: incremental, cursor: scanned_at }
+
+  - { source: finance, table: revenue_budget }

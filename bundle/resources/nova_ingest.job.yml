@@ -1,0 +1,92 @@
+# Metadata-driven ingestion with dlt: loads every table listed in the client's
+# ingestion.yaml to bronze. Columns and keys come from each source's system catalog.
+# `make bundle-deploy` copies clients/<client>/ingestion.yaml to src/ingest/dlt/tables/
+# first. Without that file the job ends at once with "nothing to ingest".
+#
+#   make ingest-discover CLIENT=<client>   # read the source catalogs, load nothing
+#   make ingest-run      CLIENT=<client>   # load now (ONLY='erp_*' for some tables, SCHEDULE=hourly)
+#
+# This job has no schedule of its own: it is for on-demand runs (make ingest-run,
+# ingest-e2e, ingest-discover) and the template for the scheduled jobs. Those are
+# rendered from `schedules` in ingestion.yaml by src/ingest/dlt/schedule_jobs.py into
+# resources/nova_ingest_schedules.job.yml (git-ignored, written by make ingest-sync):
+# one job per schedule, e.g. nova-ingest-nightly at 03:30 Oslo (the default).
+#
+# Runs on serverless in the client's workspace, billed to the client; dlt loads
+# through the client's SQL warehouse (auto-stop). docs/INGESTION.md
+resources:
+  jobs:
+    nova_ingest:
+      name: nova-ingest
+      description: Load the tables in ingestion.yaml to bronze with dlt (on demand); log runs and discovered columns to ops.
+
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      timeout_seconds: 7200
+      max_concurrent_runs: 1 # dlt keeps incremental state per table; never two loads at once
+
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: warehouse_id
+          default: ${var.warehouse_id}
+        - name: secret_scope
+          default: ${var.ingest_secret_scope}
+        - name: landing_path
+          default: ${var.ingest_landing_path}
+        - name: platform
+          default: ${var.platform}
+        - name: mode
+          default: load # load | discover | e2e (load the e2e.only tables, then check bronze)
+        - name: only
+          default: "" # comma-separated globs on table name, source or source.table; empty = all
+        - name: schedule
+          default: "" # only tables on this schedule (ingestion.yaml); empty = every table
+
+      environments:
+        - environment_key: ingest
+          spec:
+            client: "3" # serverless environment version (verify current)
+            dependencies:
+              - dlt[databricks,sql_database,az,sftp]>=1.32,<2 # tested with 1.32.0; az + sftp for file sources
+              - sqlalchemy>=2.0
+              - pyyaml>=6
+              - pyarrow>=14 # Parquet for landing: adls (serverless ships it too)
+              # Database drivers (pure wheels, no ODBC needed on serverless):
+              - psycopg2-binary>=2.9 # postgres
+              - pymssql>=2.3 # SQL Server / Azure SQL (verify against the client's server)
+              - pymysql>=1.1 # MySQL / MariaDB
+              - oracledb>=2.0 # Oracle, thin mode
+              - duckdb>=1.5 # DuckDB database files (dialect: duckdb); at least the version that wrote the file
+              - duckdb-engine>=0.13 # DuckDB's SQLAlchemy dialect (tested with 0.17.0)
+              # File sources (filesystem / sharepoint): pandas ships with serverless (verify); Excel needs openpyxl.
+              - openpyxl>=3.1
+
+      tasks:
+        - task_key: ingest
+          environment_key: ingest
+          spark_python_task:
+            python_file: ../src/ingest/dlt/run.py
+            parameters:
+              - --files
+              - ${workspace.file_path} # serverless runs the file without __file__; run.py finds its modules here
+              - --tables-file
+              - ${workspace.file_path}/src/ingest/dlt/tables/ingestion.yaml
+              - --catalog
+              - "{{job.parameters.catalog}}"
+              - --warehouse-id
+              - "{{job.parameters.warehouse_id}}"
+              - --secret-scope
+              - "{{job.parameters.secret_scope}}"
+              - --landing-path
+              - "{{job.parameters.landing_path}}"
+              - --platform
+              - "{{job.parameters.platform}}"
+              - --mode
+              - "{{job.parameters.mode}}"
+              - --only
+              - "{{job.parameters.only}}"
+              - --schedule
+              - "{{job.parameters.schedule}}"

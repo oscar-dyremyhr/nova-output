@@ -1,0 +1,129 @@
+# Reusable: plan, then apply, one client environment. Called by infra.yml (docs/CICD.md).
+#   plan job  -> GitHub environment <code>-<env>-plan (no reviewers)
+#   apply job -> GitHub environment <code>-<env>      (prd: required reviewers + main only)
+# Both environments hold the variables AZURE_CLIENT_ID (Terraform output github_deploy_client_id
+# of that environment), AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID. No secrets: OIDC only.
+# (verify) end to end on the first client that turns it on.
+name: _env
+
+on:
+  workflow_call:
+    inputs:
+      client: { type: string, required: true }
+      env: { type: string, required: true }     # "" = client without env/ files
+      apply: { type: boolean, default: false }  # false = plan only (pull requests, drift check)
+      drift: { type: boolean, default: false }  # fail when the plan is not empty (nightly)
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  CLIENT: ${{ inputs.client }}
+  ENV: ${{ inputs.env }}
+  ARM_USE_OIDC: "true"
+  TF_IN_AUTOMATION: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      github_environment: ${{ steps.cfg.outputs.github_environment }}
+      infra_apply: ${{ steps.cfg.outputs.infra_apply }}
+      gateway: ${{ steps.cfg.outputs.gateway }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - name: config check + names (no cloud)
+        id: cfg
+        run: |
+          make -s preview CLIENT=$CLIENT ENV=$ENV > preview.txt
+          terraform -chdir=infra/stacks/00-preview output -json pipeline > pipeline.json
+          for k in github_environment infra_apply gateway; do echo "$k=$(jq -r .$k pipeline.json)" >> "$GITHUB_OUTPUT"; done
+          { echo "### $CLIENT ${ENV:-(single environment)}: names"; echo '```'; cat preview.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: stop here when the pipeline does not manage infrastructure
+        if: steps.cfg.outputs.infra_apply != 'true'
+        run: |
+          echo "entra.github_deploy.infra_apply is false, so an admin applies the infrastructure (make up). Plan skipped." >> "$GITHUB_STEP_SUMMARY"
+    # The plan itself runs in the -plan environment, which carries the identity.
+
+  terraform-plan:
+    needs: plan
+    if: needs.plan.outputs.infra_apply == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.github_environment }}-plan
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: terraform plan (stack 10; 20 and 30 are planned after 10 is applied)
+        id: plan
+        run: |
+          make init CLIENT=$CLIENT ENV=$ENV STACK=10-azure >/dev/null
+          set +e
+          terraform -chdir=infra/stacks/10-azure plan -input=false -detailed-exitcode \
+            -var=config_file=$PWD/clients/$CLIENT/config.yaml ${ENV:+-var=env_file=$PWD/clients/$CLIENT/env/$ENV.yaml} \
+            -out=10-azure.tfplan > plan.txt 2>&1
+          rc=$?; set -e
+          cat plan.txt
+          { echo "### terraform plan 10-azure ($CLIENT ${ENV})"; echo '```'; tail -60 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ $rc -eq 1 ] && exit 1
+          echo "changes=$([ $rc -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.drift }}" = "true" ] && [ $rc -eq 2 ]; then echo "::error::Drift: $CLIENT $ENV differs from main."; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: inputs.apply
+        with:
+          name: plan-${{ inputs.client }}-${{ inputs.env }}
+          path: infra/stacks/10-azure/10-azure.tfplan
+          retention-days: 1
+
+  apply:
+    needs: [plan, terraform-plan]
+    if: always() && inputs.apply && needs.plan.result == 'success' && (needs.terraform-plan.result == 'success' || needs.terraform-plan.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.github_environment }}
+    concurrency: ${{ needs.plan.outputs.github_environment }}   # one deploy per environment at a time
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      YES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - uses: databricks/setup-cli@v0.230.0
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml databricks-sdk
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.infra_apply == 'true'
+        with:
+          name: plan-${{ inputs.client }}-${{ inputs.env }}
+          path: infra/stacks/10-azure
+      - name: apply the reviewed plan for stack 10, then plan + apply 20 (and 30 with the gateway)
+        if: needs.plan.outputs.infra_apply == 'true'
+        run: |
+          make init CLIENT=$CLIENT ENV=$ENV STACK=10-azure >/dev/null
+          terraform -chdir=infra/stacks/10-azure apply -input=false 10-azure.tfplan
+          STEPS=20; [ "${{ needs.plan.outputs.gateway }}" = "true" ] && STEPS=20,30
+          make up CLIENT=$CLIENT ENV=$ENV STEPS=$STEPS
+      - name: bundle deploy + golden tests
+        run: make up CLIENT=$CLIENT ENV=$ENV STEPS=bundle,run PYTHON=python

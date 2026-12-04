@@ -1,0 +1,99 @@
+# Mocked ingestion config for `make ingest-demo` (no cloud, no real secrets).
+# Same format as clients/<client>/ingestion.yaml; the sources point at local mocks:
+#   mock_erp    SQLite file seeded by seed_mock_erp.py (system catalog: pragma_table_info)
+#   mock_brreg  local mock of the public Enhetsregisteret REST API (mock_brreg_api.py)
+# Both are mock: true, so every table starts with mock_, has an _is_mock column and,
+# in Unity Catalog, a nova_data=mock tag and a "MOCK DATA" comment.
+version: 1
+
+defaults:
+  target_schema: bronze
+  load: full
+  landing: direct                  # direct | adls; demo.py --landing adls switches it
+
+# Audit columns on every table: _loaded_at, _batch_id, _source_system, _source_object,
+# _is_mock, and _landing_file for tables that come through the landing zone.
+metadata:
+  prefix: "_"
+  case: snake
+  columns: [loaded_at, batch_id, source_system, source_object, is_mock, landing_file]
+
+# `run.py --mode e2e` (make ingest-e2e) loads these and checks bronze.
+e2e:
+  only: "mock_*"
+
+sources:
+  mock_erp:
+    type: sql
+    dialect: sqlite
+    path: .demo/mock_erp.sqlite      # relative to this file; demo.py seeds it
+    mock: true
+    description: Fake retail ERP (customers, products, orders).
+
+  mock_brreg:
+    type: rest_api
+    base_url: http://127.0.0.1:8765/enhetsregisteret/api/
+    max_table_nesting: 0
+    mock: true
+    description: Local mock of the Enhetsregisteret API with fake companies.
+
+tables:
+  # Every table matching the pattern; columns and keys from the system catalog.
+  - source: mock_erp
+    table: "cust*"                   # matches customer
+    load: full
+
+  # Frozen: when the source adds a column (seed version 2 adds supplier), this load
+  # stops with a clear error instead of changing bronze. Every other table evolves.
+  - source: mock_erp
+    table: product
+    load: full
+    on_schema_change: freeze
+
+  # Incremental: only rows with changed_at > last run; merged on the primary key
+  # found in the catalog (order_id). One column is left out of bronze. Primary and
+  # foreign keys (customer_id, product_id) and comments come from the catalog; a
+  # comment for the column added in version 2 comes from here.
+  - source: mock_erp
+    table: sales_order
+    load: incremental
+    cursor: changed_at
+    columns:
+      exclude: [internal_note]
+      comments:
+        discount: Discount in percent (new in version 2 of the mock ERP).
+
+  # Public-API-shaped REST source. The API's field names are Norwegian (as the real
+  # one); `rename` gives English columns, `include: []` keeps only the renamed ones.
+  # cursor, cursor_param and primary_key use the API's own names.
+  - source: mock_brreg
+    resource: companies
+    endpoint:
+      path: enheter
+      params: { size: 100 }
+      data_selector: _embedded.enheter
+      paginator: { type: page_number, base_page: 0, page_param: page, total_path: page.totalPages, maximum_page: 50 }
+    primary_key: organisasjonsnummer
+    description: Companies registered in Enhetsregisteret (mock API).
+    load: incremental
+    cursor: registreringsdatoEnhetsregisteret
+    cursor_param: fraRegistreringsdatoEnhetsregisteret
+    initial_value: "2025-01-01"
+    columns:
+      include: []
+      rename: &brreg_english
+        organisasjonsnummer: org_number
+        navn: name
+        organisasjonsform.kode: org_form_code
+        organisasjonsform.beskrivelse: org_form
+        registreringsdatoEnhetsregisteret: registered_on
+        registrertIMvaregisteret: vat_registered
+        naeringskode1.kode: industry_code
+        naeringskode1.beskrivelse: industry
+        antallAnsatte: employees
+        forretningsadresse.postnummer: postal_code
+        forretningsadresse.kommunenummer: municipality_number
+        forretningsadresse.kommune: municipality
+        forretningsadresse.land: country
+        konkurs: bankrupt
+        underAvvikling: under_liquidation

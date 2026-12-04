@@ -1,0 +1,41 @@
+# HubSpot CRM, over dlt's generic rest_api source. No Python per client: a source says
+# `preset: hubspot` plus its token, and each table names an object and its properties.
+#
+#   sources:
+#     crm:
+#       type: rest_api
+#       preset: hubspot
+#       auth: { type: bearer, token_secret: hubspot-token }   # private app token, in Key Vault
+#   tables:
+#     - { source: crm, object: contacts, fields: [email, firstname, lastname, lifecyclestage, lastmodifieddate] }
+#     - { source: crm, object: companies, fields: [name, domain, industry, hs_lastmodifieddate] }
+#
+# Loads are full (the v3 list endpoints have no "changed since" filter; incremental needs
+# the search API, not in this preset). Properties are lifted from `properties` to their
+# own columns. The private app needs the crm.objects.<object>.read scopes. (verify) against
+# a real HubSpot portal; tested against a local mock (mock/mock_saas_api.py).
+description: HubSpot CRM objects (contacts, companies, deals, tickets ...), v3 API.
+docs: https://developers.hubspot.com/docs/api/crm/understanding-the-crm
+
+settings: {}
+
+source:
+  base_url: https://api.hubapi.com/
+  max_table_nesting: 0
+
+table_keys:
+  object: null          # contacts | companies | deals | tickets | products | line_items ...
+  fields: null          # the properties to load (HubSpot returns only a few by default)
+
+table:
+  resource: ${object}
+  endpoint:
+    path: crm/v3/objects/${object}
+    params:
+      limit: 100
+      archived: "false"
+      properties: "${fields}"
+    data_selector: results
+    paginator: { type: cursor, cursor_path: paging.next.after, cursor_param: after }
+  primary_key: id
+  flatten: [properties]

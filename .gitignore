@@ -1,0 +1,52 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Client secrets never go in git. Commit *.tfvars only when they hold no secrets
+# (ids and names are fine). Anything secret: Key Vault or environment variables.
+*.secret.tfvars
+.env
+.env.*
+
+# Databricks bundle
+.databricks/
+bundle/.databricks/
+
+# Ingestion: the client's tables file is copied in at deploy time; demo output
+bundle/src/ingest/dlt/tables/*.yaml
+bundle/src/ingest/dlt/mock/.demo/
+bundle/src/ingest/dlt/mock/.demo_sources/
+bundle/src/ingest/dlt/mock/.demo_duckdb/
+bundle/resources/nova_ingest_schedules.job.yml
+*.duckdb
+
+# Silver: the client's dbt project is copied in at deploy time; demo output; dbt run output
+bundle/src/silver/transforms/
+bundle/src/silver/mock/.demo/
+clients/*/transforms/target/
+clients/*/transforms/logs/
+clients/*/transforms/.nova/proposed/
+
+# Onboarding app (make onboard): run logs per client
+clients/*/.onboard/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

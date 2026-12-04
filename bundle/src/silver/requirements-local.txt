@@ -1,0 +1,8 @@
+# For `make scaffold` (reads bronze, writes the dbt project) and `make scaffold-demo`.
+# The nova-silver job installs its own (bundle/resources/nova_silver.job.yml).
+# Tested with dbt-core 1.12, dbt-duckdb 1.11 on Python 3.13.
+pyyaml>=6
+dbt-core>=1.10,<2              # data_tests with arguments: (1.10+), YAML snapshots + hard_deletes (1.9+)
+dbt-duckdb>=1.9                # the demo and CI (DuckDB stands in for Unity Catalog)
+databricks-sql-connector>=3.4  # make scaffold on Databricks: reads bronze + ops with your own login (verify)
+databricks-sdk>=0.30           # picks up az login / databricks auth

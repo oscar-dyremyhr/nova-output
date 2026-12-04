@@ -1,0 +1,6 @@
+# For `make ingest-dashboard` / `make ingest-dashboard-demo` (on your machine only,
+# turned on per client with ingestion.dashboard: true). Tested with streamlit 1.67.
+-r requirements-local.txt
+streamlit>=1.40
+databricks-sql-connector>=3.4   # reads the client's warehouse with your own login (verify)
+databricks-sdk>=0.30            # picks up az login / databricks auth

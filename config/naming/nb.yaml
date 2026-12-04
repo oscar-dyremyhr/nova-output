@@ -1,0 +1,67 @@
+# Norsk navnemal. Ressurstypen står sist, så navnene leses som vanlig norsk
+# ("nova-oscar-sand-ressursgruppe"). Bare a-z og 0-9: Azure tillater ikke æ, ø, å
+# i de fleste ressursnavn, så de skrives ae, o, a.
+# Eksempel: oscar-sand-ressursgruppe, oscar-sand-databricks,
+#           oscar-sand-hvelv-ab12, oscarsandlagerab12, oscar-sand-administratorer
+# Med product: salg blir det salg-oscar-sand-ressursgruppe osv.
+pattern: [product, client, env, purpose, type]
+separator: "-"
+product: ""               # valgfritt produktord. Tomt = utelates fra alle navn og tagger.
+unique_suffix: true
+
+# Kortere mønster der Azure har stramme lengdegrenser.
+type_patterns:
+  key_vault: [client, env, type]        # maks 24 tegn
+  storage_account: [client, env, type]  # maks 24 tegn, bare små bokstaver og tall
+
+environment_names: { sbx: sand, dev: utv, tst: test, prd: prod }
+
+abbreviations:
+  resource_group: ressursgruppe
+  log_analytics: logg
+  application_insights: innsikt
+  key_vault: hvelv
+  storage_account: lager
+  databricks_access_connector: tilkobling
+  databricks_workspace: databricks
+  databricks_managed_rg: ressursgruppe
+  managed_identity: identitet
+  container_registry: register
+  container_app_environment: appmiljo
+  container_app: app
+  action_group: varsel
+  budget: budsjett
+  anomaly_alert: avvik
+  entra_group: ""
+  entra_app: app
+  databricks_catalog: ""
+  databricks_warehouse: sql
+  databricks_storage_cred: lagring
+  databricks_external_loc: plassering
+  databricks_cluster_policy: regel
+  databricks_budget: budsjett
+  databricks_sp: tjeneste
+  databricks_oauth_app: oauth
+  databricks_secret_scope: hemmeligheter
+
+purposes:
+  gateway: mcp
+  managed: administrert
+  cost: kostnad
+  subscription: abonnement
+  deploy: utrulling
+  copilot: copilot
+  claude: claude
+  chatgpt: chatgpt
+  small: liten
+  lake: datasjo
+  landing: mottak
+  catalog: katalog
+  tfstate: tilstand
+  workspace: arbeidsflate
+  automate: automatisering
+  ingest: innlasting
+
+roles:
+  admins: administratorer
+  users: brukere

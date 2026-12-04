@@ -1,0 +1,121 @@
+# Mocked config for `make ingest-demo-sources` (mock/demo_sources.py): every source type
+# beyond SQL, all pointed at local mocks, with no account anywhere and no real secrets.
+#
+#   mock_shop       filesystem, a local folder of web shop exports (seed_mock_shop.py)
+#   mock_partner    filesystem over SFTP (mock_sftp.py serves the same folder)
+#   mock_sharepoint SharePoint document library (mock Microsoft Graph in mock_saas_api.py)
+#   mock_hubspot    REST API with preset: hubspot (mock HubSpot API)
+#   mock_salesforce REST API with preset: salesforce (mock Salesforce API, OAuth client credentials)
+#
+# demo_sources.py fills in the folder, the ports and the SFTP host key. Secrets come from
+# NOVA_SECRET_* environment variables it sets (the mocks accept fixed fake values).
+version: 1
+
+defaults:
+  target_schema: bronze
+  load: full
+  schedule: nightly
+
+schedules:
+  # nightly is built in (03:30 Europe/Oslo). Two more, to show per-source and per-table cadence:
+  hourly: { every: 1h, days: MON-FRI, description: "Working days, every hour" }
+  morning: { at: "06:15", timezone: Europe/Oslo }
+
+metadata:
+  prefix: "_"
+  case: snake
+  columns: [loaded_at, batch_id, source_system, source_object, is_mock, source_file]
+
+e2e:
+  only: "mock_*"
+
+sources:
+  mock_shop:
+    type: filesystem
+    bucket_url: .demo/files          # relative to this file; on Databricks a /Volumes/... path
+    mock: true
+    description: Fake web shop exports (orders, returns, budget).
+
+  mock_partner:
+    type: filesystem
+    bucket_url: sftp://127.0.0.1/orders
+    sftp:
+      username: mock
+      port: 2222
+      password_secret: mock-sftp-password
+      host_key: "ssh-ed25519 FILLED-IN-BY-DEMO"
+    mock: true
+    schedule: hourly                 # every table from this source runs hourly
+    description: Fake partner SFTP drop of the same order files.
+
+  mock_sharepoint:
+    type: sharepoint
+    site: https://mock.sharepoint.com/sites/Finance
+    tenant_id: 00000000-0000-0000-0000-000000000000
+    client_id: 11111111-1111-1111-1111-111111111111
+    client_secret_secret: mock-sharepoint-secret
+    graph_url: http://127.0.0.1:8766/graph/v1.0   # only for the mock; real: https://graph.microsoft.com/v1.0
+    login_url: http://127.0.0.1:8766/login
+    mock: true
+    description: Fake SharePoint finance library.
+
+  mock_hubspot:
+    type: rest_api
+    preset: hubspot
+    base_url: http://127.0.0.1:8766/   # only for the mock; the preset's default is api.hubapi.com
+    auth: { type: bearer, token_secret: mock-hubspot-token }
+    mock: true
+
+  mock_salesforce:
+    type: rest_api
+    preset: salesforce
+    instance_url: http://127.0.0.1:8766
+    auth:
+      client_id: mock-consumer-key
+      client_secret_secret: mock-salesforce-secret
+    mock: true
+
+tables:
+  # One CSV per day; incremental = each new file once (appended). Semicolons, like Excel in Norway.
+  - source: mock_shop
+    resource: orders
+    files: "orders/*.csv"
+    read: { delimiter: ";" }
+    load: incremental
+    primary_key: order_id            # merge on it, in case a day's file is sent again with changes
+
+  # The whole returns file every run (full).
+  - source: mock_shop
+    resource: returns
+    files: "returns/*.jsonl"
+    schedule: morning
+
+  # Excel: one sheet.
+  - source: mock_shop
+    resource: budget
+    files: "budget/*.xlsx"
+    read: { sheet: Budget }
+
+  - source: mock_partner
+    resource: orders
+    files: "*.csv"
+    read: { delimiter: ";", types: text }
+    load: incremental
+
+  - source: mock_sharepoint
+    resource: budget
+    files: "Shared Documents/budget/*.xlsx"
+    read: { sheet: Budget }
+    load: incremental
+
+  - source: mock_hubspot
+    object: contacts
+    fields: [email, firstname, lastname, lifecyclestage, lastmodifieddate]
+    columns:
+      rename: { lifecyclestage: lifecycle_stage, lastmodifieddate: last_modified }
+
+  - source: mock_salesforce
+    object: Account
+    fields: [Id, Name, Industry, BillingCity, SystemModstamp]
+    load: incremental
+    schedule: hourly

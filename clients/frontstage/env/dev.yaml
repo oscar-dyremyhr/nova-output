@@ -1,0 +1,8 @@
+# dev: merged over ../config.yaml (two levels deep: section.key, and section.key.subkey).
+# Only what differs per environment goes here. Not allowed: client.code, azure.tenant_id, naming.
+# Use it: make preview CLIENT=frontstage ENV=dev   (docs/ENVIRONMENTS.md)
+
+client:
+  environment: dev
+# Same subscription as config.yaml for now; give each environment its own when Frontstage gets them.
+# Everything else: the cheap profile from config.yaml.

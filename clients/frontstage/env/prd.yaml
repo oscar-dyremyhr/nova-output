@@ -1,0 +1,26 @@
+# prd: merged over ../config.yaml (two levels deep: section.key, and section.key.subkey).
+# Only what differs per environment goes here. Not allowed: client.code, azure.tenant_id, naming.
+# Use it: make preview CLIENT=frontstage ENV=prd   (docs/ENVIRONMENTS.md)
+
+client:
+  environment: prd
+# Same subscription as config.yaml for now; give each environment its own when Frontstage gets them.
+# Production profile (docs/COSTS.md).
+storage:
+  replication: ZRS         # options: LRS | ZRS | GRS | GZRS | RAGRS | RAGZRS
+key_vault:
+  purge_protection: true   # can never be turned off again
+  soft_delete_retention_days: 90
+log_analytics:
+  retention_days: 90
+  daily_quota_gb: -1       # no daily cap in production
+application_insights:
+  retention_days: 90
+databricks_workspace:
+  diagnostic_log_categories: [accounts, unityCatalog, databrickssql, jobs, clusters]
+warehouse:
+  auto_stop_mins: 10
+gateway:
+  min_replicas: 1          # no cold start
+cost:
+  budget_amount: 5000

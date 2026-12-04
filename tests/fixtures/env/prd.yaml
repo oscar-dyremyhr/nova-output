@@ -1,0 +1,9 @@
+# CI fixture: a prd overlay over config-en.yaml. Must pass, and change the names to prd.
+client:
+  environment: prd
+azure:
+  subscription_id: 33333333-3333-3333-3333-333333333333
+storage:
+  replication: ZRS
+key_vault:
+  purge_protection: true

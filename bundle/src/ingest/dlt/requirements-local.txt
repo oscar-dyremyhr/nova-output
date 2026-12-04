@@ -1,0 +1,12 @@
+# For `make ingest-demo` and local runs of run.py. The Databricks job installs its own
+# (bundle/resources/nova_ingest.job.yml). Tested with dlt 1.32.0 on Python 3.12 and 3.13.
+dlt[duckdb,sql_database,sftp]>=1.32,<2
+sqlalchemy>=2.0
+pyyaml>=6
+pyarrow>=14          # Parquet for landing: adls (the landing zone)
+duckdb-engine>=0.13   # duckdb sources (dialect: duckdb); tested with 0.17.0
+psycopg2-binary>=2.9  # only needed to try a postgres source locally (pg_smoke.py)
+pandas>=2             # csv / xlsx file sources
+openpyxl>=3.1         # xlsx file sources
+paramiko>=3.4         # sftp file sources, and the mock SFTP server in demo_sources.py
+requests>=2.31        # sharepoint (Microsoft Graph)

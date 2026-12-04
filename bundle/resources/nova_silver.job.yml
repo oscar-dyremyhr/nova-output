@@ -1,0 +1,47 @@
+# Silver: runs the client's own dbt project (clients/<client>/transforms, drafted by
+# `make scaffold`, then theirs) with `dbt build`: models, SCD2 snapshots and tests in
+# dependency order. An `error` test (a duplicate or null key) fails the job and emails;
+# `warn` tests (orphan foreign keys by default) are logged. The framework only runs it.
+#
+#   make silver CLIENT=<client>       # run now (also the silver step of make up)
+#
+# `make bundle-deploy` copies the project to src/silver/transforms/ first (an empty
+# project when the client has none, so this job does nothing). dbt runs on serverless
+# and queries through the client's SQL warehouse (auto-stop), billed to the client.
+# Databricks writes the dbt profile for the task from warehouse_id/catalog/schema. docs/SILVER.md
+resources:
+  jobs:
+    nova_silver:
+      name: nova-silver
+      description: Build the silver layer with the client's dbt project (dbt build), after nova-ingest.
+
+      schedule:
+        quartz_cron_expression: "0 15 4 * * ?" # 04:15, after nova-ingest at 03:30
+        timezone_id: Europe/Oslo
+        pause_status: ${var.schedule_status}
+
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      timeout_seconds: 3600
+      max_concurrent_runs: 1 # snapshots must not race
+
+      environments:
+        - environment_key: dbt
+          spec:
+            client: "3" # serverless environment version (verify current)
+            dependencies:
+              - dbt-databricks>=1.10,<2 # dbt_task on serverless (verify)
+
+      tasks:
+        - task_key: dbt_build
+          environment_key: dbt
+          dbt_task:
+            source: WORKSPACE
+            project_directory: ${workspace.file_path}/src/silver/transforms
+            warehouse_id: ${var.warehouse_id}
+            catalog: ${var.catalog}
+            schema: ${var.silver_schema}
+            commands:
+              - dbt build

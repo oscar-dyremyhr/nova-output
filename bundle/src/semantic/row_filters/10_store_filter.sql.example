@@ -1,0 +1,9 @@
+-- Store managers see their own store; CFO and admins see everything.
+-- Apply with: ALTER TABLE ${catalog}.gold.sales SET ROW FILTER ${catalog}.semantic.rf_store ON (store_code);
+CREATE OR REPLACE FUNCTION ${catalog}.semantic.rf_store(store_code STRING)
+RETURNS BOOLEAN
+COMMENT 'Row filter: store managers see their own store only. Managed by nova-platform.'
+RETURN
+  is_account_group_member('${group_prefix}-admins')
+  OR is_account_group_member('${group_prefix}-cfo')
+  OR (is_account_group_member('${group_prefix}-butikksjef-bergen') AND store_code = 'BGO01');

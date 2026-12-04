@@ -1,0 +1,58 @@
+# Salesforce, over dlt's generic rest_api source (REST API + SOQL). No Python per client.
+#
+#   sources:
+#     sf:
+#       type: rest_api
+#       preset: salesforce
+#       instance_url: https://<my-domain>.my.salesforce.com
+#       auth:
+#         client_id: <consumer key of the External Client App>   # an id, not a secret
+#         client_secret_secret: salesforce-client-secret         # NAME of the Key Vault secret
+#   tables:
+#     - { source: sf, object: Account, fields: [Id, Name, Industry, BillingCity, SystemModstamp], load: incremental }
+#     - { source: sf, object: Opportunity, fields: [Id, AccountId, StageName, Amount, CloseDate, SystemModstamp] }
+#
+# Auth is the OAuth 2.0 client credentials flow (an External Client App / connected app
+# with "Enable Client Credentials Flow" and a run-as integration user with read-only
+# permissions). Incremental loads ask only for rows with SystemModstamp after the last
+# run (merged on Id). (verify) against a real org: the token flow, the SOQL datetime
+# literal from cursor_format: iso_z, and nextRecordsUrl paging. Tested against a local
+# mock (mock/mock_saas_api.py).
+description: Salesforce objects (Account, Contact, Opportunity, custom objects ...) through SOQL.
+docs: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm
+
+settings:
+  instance_url: null      # https://<my-domain>.my.salesforce.com (required)
+  api_version: "62.0"
+
+source:
+  base_url: ${instance_url}/services/data/v${api_version}/
+  max_table_nesting: 0
+  auth:
+    type: oauth2_client_credentials
+    access_token_url: ${instance_url}/services/oauth2/token
+
+table_keys:
+  object: null            # API name: Account, Opportunity, My_Object__c
+  fields: null            # SOQL field list; include Id (and SystemModstamp for incremental)
+  cursor: SystemModstamp
+
+table:
+  resource: ${object}
+  endpoint:
+    path: query
+    params:
+      q: "SELECT ${fields} FROM ${object}"
+    data_selector: records
+    paginator: { type: json_link, next_url_path: nextRecordsUrl }
+  primary_key: Id
+  columns:
+    exclude: [attributes]
+
+table_incremental:
+  cursor: ${cursor}
+  cursor_format: iso_z    # SOQL wants 2026-11-20T03:30:00Z, the API returns ...000+0000
+  initial_value: "2000-01-01T00:00:00Z"
+  endpoint:
+    params:
+      q: "SELECT ${fields} FROM ${object} WHERE ${cursor} > {incremental.start_value} ORDER BY ${cursor}"

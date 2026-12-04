@@ -1,0 +1,284 @@
+# Nova platform: DEFAULT settings (cheap sandbox profile, English names).
+#
+# Every client has clients/<client>/config.yaml. Anything it leaves out falls
+# back to the value here, section by section. Don't edit this file for one
+# client; set the value in that client's config instead.
+#
+# Where a setting only accepts certain values they are listed as "options:".
+# Terraform checks them (infra/modules/config) before anything is deployed.
+# (verify) = assumption to confirm on the first real deploy, see docs/VERIFY.md.
+
+# ── Who and where ──────────────────────────────────────────────────────────────
+client:
+  code: ""                 # REQUIRED. 2-8 lowercase letters/digits, starts with a letter. Used in every name.
+  environment: sbx         # options: sbx | dev | tst | prd. Shown in names via naming.environment_names. With env/<env>.yaml files, set it there.
+  owner_email: ""          # REQUIRED. Technical owner on the client side (tag + alerts).
+  alert_emails: []         # REQUIRED, at least one. Budget, cost and job failure emails.
+  extra_tags: {}           # Any extra Azure tags, e.g. { cost_center: "1234" }.
+
+azure:
+  tenant_id: ""            # REQUIRED. Entra admin center > Overview > Tenant ID.
+  subscription_id: ""      # REQUIRED. Azure portal > Subscriptions.
+  location: swedencentral  # options: any Azure region with Azure Databricks. Nova tests swedencentral and norwayeast (docs/REGIONS.md).
+
+# ── Data platform ──────────────────────────────────────────────────────────────
+platform:
+  type: databricks         # options: databricks (implemented) | fabric (planned) | snowflake (planned). See docs/PLATFORMS.md.
+                           # Picks the stack 20-<type> and the semantic layer. Naming, Entra, cost controls and the gateway stay the same.
+
+# ── Naming ─────────────────────────────────────────────────────────────────────
+naming:
+  template: en             # options: en (Microsoft CAF abbreviations) | nb (Norwegian words). Files in config/naming/.
+  # Anything below overrides the template. See docs/NAMING.md for every key.
+  # product: ""            # optional product/workload word in every name and the product tag, e.g. sales -> rg-sales-acme-prd.
+                           # Empty (the template default) = left out cleanly: rg-acme-prd. 2-10 lowercase letters/digits.
+  # pattern: [type, product, client, purpose, env]   # parts: type | product | client | purpose | env | region (CAF order)
+  # separator: "-"
+  # environment_names: { sbx: sbx, dev: dev, tst: tst, prd: prd }
+  # abbreviations: { resource_group: rg }
+  # purposes: { gateway: gateway }
+  # roles: { admins: admins, users: users }
+  # overrides: { storage_account: stexactname01 }    # exact names, bypass the pattern
+  # unique_suffix: true                              # random 4 chars on storage, key vault, registry
+
+# ── Terraform state (used by bootstrap/bootstrap.sh) ───────────────────────────
+state:
+  resource_group_name: ""  # empty = from naming (tfstate_resource_group), e.g. rg-acme-tfstate-prd
+  storage_sku: Standard_LRS  # options: Standard_LRS | Standard_ZRS | Standard_GRS | Standard_RAGRS
+  container_name: tfstate
+  blob_soft_delete_days: 30  # options: 1-365
+
+# ── Monitoring ─────────────────────────────────────────────────────────────────
+log_analytics:
+  sku: PerGB2018           # options: PerGB2018 (pay per GB) | CapacityReservation (100 GB/day+, production only)
+  retention_days: 30       # options: 30-730. First 31 days are free.
+  daily_quota_gb: 1        # -1 = no cap. A cap stops ingestion for the day when reached (cheap safety net in sbx).
+
+application_insights:
+  application_type: web    # options: web | other
+  retention_days: 30       # options: 30 | 60 | 90 | 120 | 180 | 270 | 365 | 550 | 730
+  sampling_percentage: 100 # options: 0-100
+
+# ── Secrets ────────────────────────────────────────────────────────────────────
+key_vault:
+  sku: standard            # options: standard | premium (premium = HSM-backed keys, not needed for Nova)
+  purge_protection: false  # true in production. Once true it can never be turned off.
+  soft_delete_retention_days: 7  # options: 7-90. Fixed after creation.
+  public_network_access: true    # false needs private endpoints (not in the scaffold yet)
+
+# ── Data lake ──────────────────────────────────────────────────────────────────
+storage:
+  account_tier: Standard   # options: Standard | Premium
+  replication: LRS         # options: LRS | ZRS | GRS | RAGRS | GZRS | RAGZRS. sbx: LRS, prd: ZRS or GZRS.
+  access_tier: Hot         # options: Hot | Cool | Cold
+  min_tls_version: TLS1_2  # options: TLS1_2 (TLS1_0/1_1 are retired)
+  shared_access_key_enabled: true  # Account keys. (verify) the azurerm provider still needs them for some calls; set false once confirmed.
+  public_network_access: true      # false needs private endpoints + VNet-injected workspace
+  blob_soft_delete_days: 7         # options: 1-365
+  container_soft_delete_days: 7    # options: 1-365
+  containers: [landing, catalog]   # ADLS Gen2 filesystems, 3-63 chars a-z 0-9 -. landing = raw files, catalog = Unity Catalog managed tables.
+  managed_storage_container: catalog  # must be one of containers
+
+# ── Databricks workspace (Azure resource) ──────────────────────────────────────
+databricks_workspace:
+  sku: premium             # options: standard | premium | trial. Unity Catalog, SQL and Genie need premium (or trial = 14 days free DBUs, then switch to premium (verify in-place switch)).
+  public_network_access: true      # false needs private link (not in the scaffold yet)
+  no_public_ip: false      # Secure cluster connectivity. true may add a NAT gateway (~USD 30/month) in the managed RG without VNet injection (verify). Serverless-only work does not need it.
+  diagnostic_logs_enabled: true
+  diagnostic_log_categories: [accounts, unityCatalog]  # options: accounts, clusters, databrickssql, jobs, unityCatalog, notebook, workspace, secrets, ... Keep short in sbx (Log Analytics cost).
+
+# ── Entra ID ───────────────────────────────────────────────────────────────────
+entra:
+  personas: {}             # map: key -> { name: "<group word>", description: "...", schemas: { <schema>: [privileges] } }.
+                           # Extra groups (role groups like engineers/analysts/scientists, or row-filter personas). See clients/_template.
+  group_members: {}        # map: group key (admins | users | <persona key>) -> [members]. Member = sign-in name, guest/personal email (matched as its #EXT# UPN) or object id. Users must exist.
+  grant_admin_consent: true      # false = click "Grant admin consent" in the portal yourself.
+  gateway_api:
+    scope_name: Metrics.Read     # OAuth scope the gateway API exposes
+    access_token_version: 2      # options: 1 | 2
+    assignment_required: true    # true = only the users group can get a token
+  copilot_client:
+    enabled: true                # Client app for Copilot Studio / Teams (Path B)
+    redirect_uris: []            # From Copilot Studio when you add the MCP tool with OAuth. Empty on the first apply.
+    secret_rotation_months: 6    # options: 1-24
+  github_deploy:
+    repository: ""               # owner/repo for GitHub Actions OIDC, empty = skip
+    branch: main
+    infra_apply: false           # true = the pipeline also plans/applies stacks 10/20/30: the identity then gets Contributor + RBAC Administrator
+                                 # on the subscription, Graph app roles for groups/apps and Databricks account admin (docs/CICD.md). (verify)
+
+gateway_identity:
+  enabled: true            # Managed identity for the Nova gateway (needed for 30-gateway)
+
+# ── Cost controls (optional) ───────────────────────────────────────────────────
+cost:
+  enabled: true
+  time_grain: Monthly      # options: Monthly | Quarterly | Annually
+  budget_amount: 1500      # Nova's resource group, billing currency (NOK if billed in NOK)
+  subscription_budget: 2500  # whole subscription incl. the Databricks managed RG; 0 = skip
+  actual_thresholds: [50, 80, 100]  # percent of budget actually spent -> email
+  forecast_threshold: 100  # percent the month-end forecast must exceed -> email; 0 = skip
+  anomaly_alert: true      # Azure cost anomaly email for the subscription
+
+# ── Databricks: account, Unity Catalog, warehouse ──────────────────────────────
+databricks:
+  account_id: ""           # REQUIRED for 20-databricks. accounts.azuredatabricks.net > user menu > Account ID.
+  auth_type: azure-cli     # options: azure-cli (local, after az login) | github-oidc-azure (CI) | azure-msi
+  workspace_admin_groups: [admins]   # group keys that become workspace admins
+  add_deployer_to_admins: true       # options: true | false. Adds whoever runs stack 20 (you, or the CI service
+                                     # principal) to the admins group directly. Unity Catalog objects are owned by
+                                     # that group, and Entra membership does not always reach Databricks in time.
+
+unity_catalog:
+  catalog_name: ""         # empty = from naming, e.g. front_dev
+  isolation_mode: OPEN     # options: OPEN | ISOLATED (ISOLATED = catalog visible in this workspace only)
+  schemas:                 # name -> comment. "semantic" must exist; it is the only schema consumers can read.
+    bronze: Raw data as landed from sources. Not for consumers.
+    silver: Cleaned and conformed data. Not for consumers.
+    gold: Business-ready tables (marts) that metric views are built on.
+    semantic: Unity Catalog metric views and row-filter functions. The only schema consumers and the gateway can read.
+    ops: "Operational tables: golden test results, load logs."
+  semantic_schema: semantic
+  reader_privileges: [USE SCHEMA, SELECT, EXECUTE]  # on the semantic schema for users, personas and the gateway
+
+warehouse:
+  size: 2X-Small           # options: 2X-Small | X-Small | Small | Medium | Large | X-Large | 2X-Large | 3X-Large | 4X-Large
+  min_clusters: 1          # options: 1-30
+  max_clusters: 1          # options: 1-30, >= min_clusters
+  auto_stop_mins: 5        # options: 1-1440 for serverless (verify minimum). Low is cheap; serverless starts in seconds.
+  serverless: true
+  type: PRO                # options: PRO | CLASSIC. Serverless requires PRO.
+  channel: CHANNEL_NAME_CURRENT  # options: CHANNEL_NAME_CURRENT | CHANNEL_NAME_PREVIEW
+  statement_timeout_seconds: 300 # workspace-wide SQL statement timeout; 0 = no limit (verify setting)
+
+genie_one_mcp:
+  enabled: false           # options: true | false. Grants user groups EXECUTE on the object below. Off by default:
+                           # the object did not exist on a new workspace (2026-11-18), and Genie One MCP may not need a grant.
+  object_name: system.ai.genie_one_mcp  # (verify)
+
+oauth:                     # Databricks OAuth apps for MCP clients (Path A). Databricks has no dynamic client registration.
+  access_token_ttl_minutes: 60      # options: 5-1440
+  refresh_token_ttl_minutes: 10080  # options: 5-129600 (7 days default)
+  clients:
+    claude:
+      redirect_urls: ["https://claude.ai/api/mcp/auth_callback"]
+      scopes: [genie, all-apis, offline_access]   # Genie MCP servers advertise "genie" + offline_access (seen 2026-11-18)
+    # chatgpt:
+    #   redirect_urls: ["<from ChatGPT admin console>"]
+    #   scopes: [genie, all-apis, offline_access]
+
+databricks_cost:
+  cluster_policy_enabled: true
+  auto_termination_minutes: 15      # options: 10-10000
+  max_workers: 2
+  max_dbus_per_hour: 4
+  node_types: [Standard_D4ds_v5, Standard_D4s_v3, Standard_DS3_v2]  # first = default (verify availability in region)
+  availability: SPOT_WITH_FALLBACK_AZURE  # options: SPOT_WITH_FALLBACK_AZURE | ON_DEMAND_AZURE | SPOT_AZURE
+  budget_usd: 100          # Databricks list price per month for this workspace; 0 = skip
+
+# ── Ingestion with dlt (optional) ──────────────────────────────────────────────
+# Metadata-driven loads from the client's databases and APIs to bronze: the client
+# lists tables in clients/<client>/ingestion.yaml; columns and keys come from each
+# source's system catalog. Runs as the nova-ingest Databricks job in the client's
+# workspace (serverless, billed to the client). Passwords and API keys live in the
+# client's Key Vault, read through a Databricks secret scope. See docs/INGESTION.md.
+ingestion:
+  enabled: false           # true = create the secret scope (stack 20); the bundle job runs the tables file
+  tables_file: ingestion.yaml  # file in clients/<client>/ listing sources and tables
+  secret_scope: ""         # empty = from naming (secret_scope), e.g. scope-front-ingest-dev
+  key_vault_backed: true   # options: true (scope reads the client's Key Vault, recommended) | false (Databricks-backed scope;
+                           # secrets are then put with `databricks secrets put-secret`, not in Key Vault)
+  reader_groups: [admins]  # group keys that may READ the scope (who can run the job by hand). Workspace admins can anyway.
+  # Landing zone for tables with `landing: adls` in ingestion.yaml: dlt writes Parquet files here
+  # (a backup of every load), then Auto Loader loads them into bronze. An external volume over the
+  # ADLS landing container: /Volumes/<catalog>/<landing_schema>/<landing_volume>. How each table
+  # loads (direct or via landing), metadata columns etc. are set in ingestion.yaml, not here.
+  dashboard: false          # true = `make ingest-dashboard` may start the local Streamlit dashboard (runs on your
+                           # machine, reads ops.ingest_runs + bronze through the warehouse; nothing hosted)
+  landing_schema: ops      # must be in unity_catalog.schemas
+  landing_volume: landing  # Unity Catalog volume name
+  landing_folder: dlt      # folder in the storage.containers "landing" container
+
+# ── Silver layer (dbt, drafted by make scaffold) ──────────────────────────────
+# `make scaffold` drafts a dbt project from bronze into clients/<client>/<transforms_dir>/;
+# from then on it is the client's. The nova-silver job runs it (dbt build) in the
+# client's workspace on the client's SQL warehouse. Gold, metric views and Genie are
+# written per client, not drafted. See docs/SILVER.md.
+silver:
+  transforms_dir: transforms  # folder in clients/<client>/ holding the client's dbt project
+  schema: silver              # must be in unity_catalog.schemas; the dbt job's default schema
+
+# ── Ask → Automate (optional, billable add-on) ─────────────────────────────────
+# Lets the Nova gateway (Path B) take actions, not just answer: save a result as a
+# view, schedule a weekly refresh, propose a pipeline. Safeguards: writes go ONLY
+# to a separate catalog; gold/semantic stay read-only; every created object is
+# tested before its schedule starts and on every refresh (fail closed).
+# See docs/AUTOMATE.md. Requires platform.type = databricks.
+automate:
+  enabled: false           # true = create the workspace catalog, grants, policy, budget and audit setup
+  catalog_name: ""         # empty = from naming, e.g. front_workspace_dev
+  team_schemas: [shared]   # schemas created up front (one per team); people get personal schemas on first use
+  personal_schemas: true   # gateway creates usr_<name> schemas on demand (needs CREATE SCHEMA for allowed groups)
+  allowed_groups: [admins] # group keys allowed to use write tools (admins | users | <persona key>)
+  reader_groups: [users]   # group keys that may read what was saved in the shared schemas
+  source_schemas: [gold, semantic]  # read-only sources for automate (SELECT only, never MODIFY)
+  run_as: user             # options: user (on-behalf-of the signed-in person, recommended) | service_principal (gateway identity)
+  actions:
+    save_as_view: true       # CREATE VIEW in the workspace catalog
+    save_as_table: true      # CREATE TABLE AS SELECT (snapshot)
+    schedule_refresh: true   # Databricks job that rebuilds the object on a schedule
+    create_pipeline: false   # propose a bundle/Lakeflow pipeline as a pull request (needs automate.pipeline_repository)
+  confirm_actions: [save_as_table, schedule_refresh, create_pipeline]  # the user must confirm these in the chat
+  pipeline_repository: ""  # owner/repo where create_pipeline opens PRs, empty = off
+  default_schedule: "0 0 6 ? * MON"  # Quartz cron, Europe/Oslo. Weekly Monday 06:00.
+  max_schedules_per_user: 5
+  max_objects_per_user: 25
+  object_ttl_days: 90      # unused objects older than this are flagged for clean-up (not deleted automatically)
+  notify: email            # options: email | teams | none (teams needs automate.teams_webhook_secret in Key Vault)
+  budget_usd: 50           # Databricks list price per month for automate jobs (tag nova_automate=true); 0 = no budget
+  job_timeout_seconds: 1800
+  tests:
+    fail_closed: true      # a failed test keeps the previous data and alerts; never publish unchecked data
+    min_rows: 1
+    max_null_fraction: 0.05  # per key column
+    reconcile_tolerance: 0.0001  # relative difference allowed against the gold metric view
+    freshness_hours: 192   # source must have loaded within this many hours (weekly + slack)
+  audit:
+    system_tables: false   # options: true | false. Admins can read system.access (audit) and system.lakeflow (job history).
+                           # Needs a metastore admin to run stack 20 (MANAGE on the system schemas).
+    enable_system_schemas: []  # system schemas to switch on, e.g. [access, lakeflow]. Empty: new workspaces
+                               # already have them on (2026-11-18), and switching them on again fails.
+    retention_days: 365    # rows kept in <automate catalog>._nova.actions
+
+# ── Microsoft Fabric (planned, used when platform.type = fabric) ───────────────
+fabric:
+  capacity_sku: F2         # options: F2 | F4 | F8 | F16 | F32 | F64 | ... F2 is the smallest; F64+ includes Power BI viewing for free users.
+  capacity_pause_when_idle: true  # Nova would pause the capacity outside working hours (sbx)
+  capacity_admins: [admins]       # group keys
+  workspace_name: ""       # empty = from naming
+  lakehouse_name: ""       # empty = from naming
+
+# ── Snowflake (planned, used when platform.type = snowflake) ───────────────────
+snowflake:
+  organization_name: ""    # REQUIRED for snowflake. Snowflake org name
+  account_name: ""         # REQUIRED for snowflake. Account on Azure, e.g. in swedencentral (verify region availability)
+  warehouse_size: XSMALL   # options: XSMALL | SMALL | MEDIUM | LARGE | XLARGE | ...
+  auto_suspend_seconds: 60 # options: 60+ (seconds idle before suspend)
+  database_name: ""        # empty = from naming
+  entra_sso: true          # SAML SSO + SCIM from Entra (enterprise app)
+  resource_monitor_credits: 20  # monthly credit quota that suspends the warehouse; 0 = none
+
+# ── Nova gateway (Path B, optional, stack 30) ──────────────────────────────────
+gateway:
+  mode: public             # options: public (no login, demo data) | oauth (Entra sign-in, per-user rows)
+  image: mcr.microsoft.com/k8se/quickstart:latest  # placeholder until the gateway image exists
+  port: 80                 # placeholder listens on 80
+  cpu: 0.5                 # options: 0.25 | 0.5 | 0.75 | 1 | 1.25 | 1.5 | 1.75 | 2 (consumption plan)
+  memory: 1Gi              # must be 2 x cpu: 0.5Gi | 1Gi | 1.5Gi | 2Gi | 2.5Gi | 3Gi | 3.5Gi | 4Gi
+  min_replicas: 0          # 0 = scale to zero (cheapest; first call is slower)
+  max_replicas: 2          # options: 1-300
+  revision_mode: Single    # options: Single | Multiple
+  external_ingress: true   # false = only reachable inside the environment
+  transport: auto          # options: auto | http | http2
+  registry_sku: Basic      # options: Basic | Standard | Premium
+  environment: {}          # extra plain environment variables for the gateway

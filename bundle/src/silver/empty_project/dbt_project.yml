@@ -1,0 +1,7 @@
+# Stand-in for a client with no silver layer yet: `make bundle-deploy` ships this when
+# clients/<client>/transforms/ is missing, so nova-silver runs and does nothing.
+# `make scaffold CLIENT=<client>` drafts the real one (docs/SILVER.md).
+name: nova_no_silver_yet
+version: "1.0.0"
+config-version: 2
+profile: nova

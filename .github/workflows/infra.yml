@@ -1,0 +1,103 @@
+# Infrastructure + bundle pipeline for one client (docs/CICD.md). Off until the repository
+# variable NOVA_CLIENT names the client folder (in a handover repo it is set for you).
+#
+#   pull request -> config checks + plan for every environment except prd (no apply)
+#   push to main -> dev: plan, apply, bundle  ->  tst: the same  ->  prd: plan, wait for approval, apply
+#   nightly      -> plan every environment; fails on drift (someone changed something by hand)
+#   manual       -> one environment, plan or plan + apply
+# Environments come from clients/<client>/env/*.yaml; without env/ there is one.
+name: infra
+
+on:
+  pull_request:
+    branches: [main]
+    paths: [infra/**, clients/**, config/**, bundle/**, Makefile, scripts/**, .github/workflows/infra.yml, .github/workflows/_env.yml]
+  push:
+    branches: [main]
+    paths: [infra/**, clients/**, config/**, bundle/**, Makefile, scripts/**, .github/workflows/infra.yml, .github/workflows/_env.yml]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment (dev | tst | prd, or empty for a client without env/)
+        default: dev
+      apply:
+        description: Apply after the plan
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  envs:
+    if: vars.NOVA_CLIENT != ''
+    runs-on: ubuntu-latest
+    outputs:
+      has_dev: ${{ steps.e.outputs.has_dev }}
+      has_tst: ${{ steps.e.outputs.has_tst }}
+      has_prd: ${{ steps.e.outputs.has_prd }}
+      single: ${{ steps.e.outputs.single }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: e
+        run: |
+          d=clients/${{ vars.NOVA_CLIENT }}/env
+          for e in dev tst prd; do echo "has_$e=$([ -f $d/$e.yaml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"; done
+          echo "single=$([ -d $d ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+
+  # ── pull requests and the nightly drift check: plan only ──────────────────────
+  plan-dev:
+    needs: envs
+    if: (github.event_name == 'pull_request' || github.event_name == 'schedule') && needs.envs.outputs.has_dev == 'true'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: dev, drift: "${{ github.event_name == 'schedule' }}" }
+  plan-tst:
+    needs: envs
+    if: (github.event_name == 'pull_request' || github.event_name == 'schedule') && needs.envs.outputs.has_tst == 'true'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: tst, drift: "${{ github.event_name == 'schedule' }}" }
+  plan-prd:   # nightly only: prd is never planned from a pull request
+    needs: envs
+    if: github.event_name == 'schedule' && needs.envs.outputs.has_prd == 'true'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: prd, drift: true }
+  plan-single:
+    needs: envs
+    if: (github.event_name == 'pull_request' || github.event_name == 'schedule') && needs.envs.outputs.single == 'true'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: "", drift: "${{ github.event_name == 'schedule' }}" }
+
+  # ── main: promote dev -> tst -> prd ───────────────────────────────────────────
+  deploy-dev:
+    needs: envs
+    if: github.event_name == 'push' && needs.envs.outputs.has_dev == 'true'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: dev, apply: true }
+  deploy-tst:
+    needs: [envs, deploy-dev]
+    if: always() && github.event_name == 'push' && needs.envs.outputs.has_tst == 'true' && (needs.deploy-dev.result == 'success' || needs.deploy-dev.result == 'skipped')
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: tst, apply: true }
+  deploy-prd:   # waits for the reviewers set on the GitHub environment <code>-prd
+    needs: [envs, deploy-tst]
+    if: always() && github.event_name == 'push' && needs.envs.outputs.has_prd == 'true' && needs.deploy-tst.result == 'success'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: prd, apply: true }
+  deploy-single:
+    needs: envs
+    if: github.event_name == 'push' && needs.envs.outputs.single == 'true'
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: "", apply: true }
+
+  # ── by hand ───────────────────────────────────────────────────────────────────
+  manual:
+    if: github.event_name == 'workflow_dispatch' && vars.NOVA_CLIENT != ''
+    uses: ./.github/workflows/_env.yml
+    with: { client: "${{ vars.NOVA_CLIENT }}", env: "${{ inputs.env }}", apply: "${{ inputs.apply }}" }

@@ -1,0 +1,99 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.4"
+      - name: fmt
+        run: terraform fmt -check -recursive infra
+      - name: validate all stacks
+        run: make validate
+      - name: config + naming checks (no cloud)
+        run: |
+          cd infra/stacks/00-preview
+          for f in en nb automate product product-blank roles; do
+            terraform apply -auto-approve -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-$f.yaml
+            rm -f terraform.tfstate
+          done
+          # naming.product left blank: dropped cleanly, no doubled separators in any name or group
+          terraform apply -auto-approve -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-product-blank.yaml >/dev/null
+          names="$(terraform output -json names; terraform output -json groups)"
+          rm -f terraform.tfstate
+          if echo "$names" | grep -E -- '--|__|"-|-"|"_|_"'; then echo "empty name part left a stray separator"; exit 1; fi
+          # environment overlay: prd names, and a broken overlay must fail
+          terraform apply -auto-approve -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-en.yaml -var env_file=$GITHUB_WORKSPACE/tests/fixtures/env/prd.yaml >/dev/null
+          terraform output -json names | grep -q '"rg-abcdefgh-prd"' || { echo "env overlay did not switch names to prd"; exit 1; }
+          rm -f terraform.tfstate
+          if terraform plan -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-en.yaml -var env_file=$GITHUB_WORKSPACE/tests/fixtures/env/bad.yaml >/dev/null 2>&1; then
+            echo "broken env overlay was accepted"; exit 1
+          fi
+          if terraform plan -input=false -var config_file=$GITHUB_WORKSPACE/tests/fixtures/config-invalid.yaml; then
+            echo "invalid config was accepted"; exit 1
+          fi
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: syntax + YAML
+        run: |
+          pip install pyyaml
+          python -m py_compile $(git ls-files '*.py')
+          python -c "import sys,yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" $(git ls-files '*.yml' '*.yaml')
+      - name: bootstrap script
+        run: bash -n bootstrap/bootstrap.sh
+      - name: make up (step chaining)
+        run: bash -n scripts/up.sh && bash tests/up_test.sh
+      - name: onboarding app (template form, YAML, steps, PR branch; headless, no cloud)
+        run: pip install -r ui/onboard/requirements.txt && python tests/onboard_test.py
+
+  ingestion:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install
+        run: pip install -r bundle/src/ingest/dlt/requirements-local.txt
+      - name: check every client's ingestion.yaml
+        run: for f in clients/*/ingestion.yaml; do python bundle/src/ingest/dlt/ingest_config.py "$f"; done
+      - name: mocked demo, direct load (SQLite ERP + mock public API -> DuckDB)
+        run: python bundle/src/ingest/dlt/mock/demo.py --landing direct
+      - name: mocked demo, via the landing zone (Parquet files, then the Auto Loader stand-in)
+        run: python bundle/src/ingest/dlt/mock/demo.py --landing adls
+      - name: other sources, mocked (files, SFTP, SharePoint, HubSpot, Salesforce) + schedules
+        run: python bundle/src/ingest/dlt/mock/demo_sources.py --landing direct
+      - name: other sources via the landing zone
+        run: python bundle/src/ingest/dlt/mock/demo_sources.py --landing adls
+      - name: a DuckDB file as a source (mock HR database, keys and comments from its catalog)
+        run: python bundle/src/ingest/dlt/mock/duckdb_smoke.py
+      - name: dashboard renders over the demo data (headless)
+        run: pip install "streamlit>=1.40" && python bundle/src/ingest/dlt/mock/dashboard_smoke.py
+      - name: silver scaffold + dbt build on DuckDB (edits kept on redraft, SCD2, key + orphan tests)
+        run: pip install -r bundle/src/silver/requirements-local.txt && python bundle/src/silver/mock/demo.py --reuse
+      - name: real Postgres (system catalog, keys, incremental merge)
+        env:
+          NOVA_SECRET_PG_PASSWORD: ci-only-throwaway
+        run: python bundle/src/ingest/dlt/mock/pg_smoke.py --host 127.0.0.1 --port 5432
